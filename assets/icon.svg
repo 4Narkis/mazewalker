@@ -1,19 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <title>MazeWalker</title>
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b0f1e"/><stop offset="1" stop-color="#1a0b1f"/></linearGradient>
-    <linearGradient id="wall" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22e4ff"/><stop offset="1" stop-color="#1f7bff"/></linearGradient>
-    <linearGradient id="txt" gradientUnits="userSpaceOnUse" x1="380" y1="0" x2="940" y2="0"><stop offset="0" stop-color="#22e4ff"/><stop offset="0.55" stop-color="#b98cff"/><stop offset="1" stop-color="#ff2e88"/></linearGradient>
-    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-    <filter id="soft" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-    <pattern id="scan" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="1" fill="#ffffff" opacity="0.035"/></pattern>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4a5a66"/><stop offset="1" stop-color="#d4575b"/>
+    </linearGradient>
+    <radialGradient id="field" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0.55" stop-color="#0f1d24"/><stop offset="1" stop-color="#13303b"/>
+    </radialGradient>
+    <radialGradient id="halo" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0.55" stop-color="#f6a03a" stop-opacity="0.35"/><stop offset="1" stop-color="#f6a03a" stop-opacity="0"/>
+    </radialGradient>
   </defs>
-  <rect width="512" height="512" rx="96" fill="url(#bg)"/>
-  <rect width="512" height="512" rx="96" fill="url(#scan)"/>
-  <rect x="10" y="10" width="492" height="492" rx="88" fill="none" stroke="#ff2e88" stroke-opacity="0.25" stroke-width="2"/>
-  <path d="M86.0 86.0h30.9 M86.0 116.9h30.9 M86.0 116.9v30.9 M86.0 147.8v30.9 M86.0 178.7v30.9 M86.0 209.6v30.9 M86.0 240.5v30.9 M86.0 271.5h30.9 M86.0 271.5v30.9 M86.0 302.4v30.9 M86.0 333.3v30.9 M86.0 364.2v30.9 M86.0 395.1v30.9 M86.0 426.0h30.9 M116.9 86.0h30.9 M116.9 116.9h30.9 M116.9 147.8v30.9 M116.9 178.7h30.9 M116.9 209.6h30.9 M116.9 209.6v30.9 M116.9 240.5h30.9 M116.9 302.4h30.9 M116.9 302.4v30.9 M116.9 333.3v30.9 M116.9 364.2v30.9 M116.9 426.0h30.9 M147.8 86.0h30.9 M147.8 116.9h30.9 M147.8 147.8h30.9 M147.8 147.8v30.9 M147.8 209.6h30.9 M147.8 240.5h30.9 M147.8 240.5v30.9 M147.8 271.5v30.9 M147.8 302.4h30.9 M147.8 333.3v30.9 M147.8 364.2h30.9 M147.8 364.2v30.9 M147.8 395.1v30.9 M147.8 426.0h30.9 M178.7 86.0h30.9 M178.7 116.9v30.9 M178.7 178.7h30.9 M178.7 178.7v30.9 M178.7 209.6h30.9 M178.7 271.5h30.9 M178.7 302.4v30.9 M178.7 333.3h30.9 M178.7 364.2h30.9 M178.7 395.1v30.9 M178.7 426.0h30.9 M209.6 86.0h30.9 M209.6 86.0v30.9 M209.6 116.9v30.9 M209.6 147.8v30.9 M209.6 209.6h30.9 M209.6 240.5h30.9 M209.6 240.5v30.9 M209.6 271.5v30.9 M209.6 302.4h30.9 M209.6 364.2h30.9 M209.6 364.2v30.9 M209.6 426.0h30.9 M240.5 86.0h30.9 M240.5 116.9v30.9 M240.5 147.8v30.9 M240.5 178.7h30.9 M240.5 209.6h30.9 M240.5 240.5v30.9 M240.5 271.5h30.9 M240.5 302.4v30.9 M240.5 333.3h30.9 M240.5 333.3v30.9 M240.5 395.1h30.9 M240.5 426.0h30.9 M271.5 86.0h30.9 M271.5 116.9h30.9 M271.5 116.9v30.9 M271.5 147.8h30.9 M271.5 178.7h30.9 M271.5 178.7v30.9 M271.5 209.6v30.9 M271.5 240.5h30.9 M271.5 271.5h30.9 M271.5 302.4h30.9 M271.5 364.2h30.9 M271.5 395.1h30.9 M271.5 426.0h30.9 M302.4 86.0h30.9 M302.4 147.8h30.9 M302.4 209.6h30.9 M302.4 271.5h30.9 M302.4 302.4v30.9 M302.4 333.3v30.9 M302.4 364.2h30.9 M302.4 395.1v30.9 M302.4 426.0h30.9 M333.3 86.0h30.9 M333.3 86.0v30.9 M333.3 147.8h30.9 M333.3 147.8v30.9 M333.3 178.7v30.9 M333.3 209.6v30.9 M333.3 240.5v30.9 M333.3 271.5v30.9 M333.3 302.4v30.9 M333.3 333.3h30.9 M333.3 364.2v30.9 M333.3 395.1h30.9 M333.3 426.0h30.9 M364.2 86.0h30.9 M364.2 116.9v30.9 M364.2 147.8v30.9 M364.2 178.7v30.9 M364.2 209.6v30.9 M364.2 240.5h30.9 M364.2 271.5h30.9 M364.2 271.5v30.9 M364.2 302.4h30.9 M364.2 333.3v30.9 M364.2 364.2v30.9 M364.2 395.1h30.9 M364.2 426.0h30.9 M395.1 86.0h30.9 M395.1 86.0v30.9 M426.0 86.0v30.9 M395.1 116.9v30.9 M426.0 116.9v30.9 M395.1 147.8v30.9 M426.0 147.8v30.9 M395.1 178.7v30.9 M426.0 178.7v30.9 M426.0 209.6v30.9 M426.0 240.5v30.9 M395.1 271.5h30.9 M426.0 271.5v30.9 M395.1 302.4v30.9 M426.0 302.4v30.9 M395.1 333.3v30.9 M426.0 333.3v30.9 M426.0 364.2v30.9 M426.0 395.1v30.9 M395.1 426.0h30.9" stroke="url(#wall)" stroke-width="4.9" stroke-linecap="square" fill="none" opacity="0.9"/>
-  <path d="M58.2 101.5 L101.5 101.5 L132.4 101.5 L163.3 101.5 L194.2 101.5 L194.2 132.4 L194.2 163.3 L163.3 163.3 L163.3 194.2 L132.4 194.2 L101.5 194.2 L101.5 225.1 L101.5 256.0 L132.4 256.0 L132.4 286.9 L101.5 286.9 L101.5 317.8 L101.5 348.7 L101.5 379.6 L101.5 410.5 L132.4 410.5 L132.4 379.6 L132.4 348.7 L132.4 317.8 L163.3 317.8 L163.3 348.7 L194.2 348.7 L225.1 348.7 L225.1 317.8 L194.2 317.8 L194.2 286.9 L163.3 286.9 L163.3 256.0 L194.2 256.0 L194.2 225.1 L225.1 225.1 L256.0 225.1 L256.0 256.0" stroke="#ff2e88" stroke-width="10.5" stroke-linejoin="round" stroke-linecap="round" fill="none" filter="url(#glow)" opacity="0.55"/>
-  <path d="M58.2 101.5 L101.5 101.5 L132.4 101.5 L163.3 101.5 L194.2 101.5 L194.2 132.4 L194.2 163.3 L163.3 163.3 L163.3 194.2 L132.4 194.2 L101.5 194.2 L101.5 225.1 L101.5 256.0 L132.4 256.0 L132.4 286.9 L101.5 286.9 L101.5 317.8 L101.5 348.7 L101.5 379.6 L101.5 410.5 L132.4 410.5 L132.4 379.6 L132.4 348.7 L132.4 317.8 L163.3 317.8 L163.3 348.7 L194.2 348.7 L225.1 348.7 L225.1 317.8 L194.2 317.8 L194.2 286.9 L163.3 286.9 L163.3 256.0 L194.2 256.0 L194.2 225.1 L225.1 225.1 L256.0 225.1 L256.0 256.0" stroke="#ffd1e6" stroke-width="3.7" stroke-linejoin="round" stroke-linecap="round" fill="none"/>
-  <circle cx="256.0" cy="256.0" r="13.0" fill="#ff9a3c" filter="url(#glow)"/>
-  <circle cx="256.0" cy="256.0" r="6.2" fill="#fff4e0"/>
+  <circle cx="256" cy="256" r="200" fill="url(#field)"/>
+  <circle cx="256" cy="256" r="118" fill="url(#halo)"/>
+  <circle cx="256" cy="256" r="78" fill="#f6a03a"/>
+  <circle cx="256" cy="256" r="218" fill="none" stroke="url(#ring)" stroke-width="40"/>
 </svg>

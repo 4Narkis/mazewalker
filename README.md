@@ -1,4 +1,6 @@
-<p align="center"><img src="assets/logo.svg" alt="MazeWalker" width="100%"></p>
+<p align="center"><img src="assets/icon.svg" alt="" width="120"></p>
+
+# MazeWalker
 
 **MazeWalker** is a terminal dashboard for your VPNs on Linux – WireGuard and Tailscale/Headscale in one window – that doesn't just show *connected / not connected*, but **walks the tunnel step by step and shows where it breaks**, with what to do about it.
 
