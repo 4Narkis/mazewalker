@@ -10,7 +10,7 @@ What's planned, in order. No dates – each step ships when it works and is test
 ## ✅ 0.5 – done
 List of all connections · numbered steps (first ✗ = the problem) · safety switch-off for dead full tunnels · add / edit VPNs without the terminal · root-command warning · encrypted export / import
 
-## 0.6 – Deeper diagnosis
+## ✅ 0.6 – Deeper diagnosis – done
 When a step fails, MazeWalker checks *why*:
 - Internet without the VPN – is it even the VPN?
 - Server name resolves? Data flows both ways?

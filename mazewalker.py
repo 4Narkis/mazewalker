@@ -7,9 +7,10 @@ Does:      show status/speed/checks, switch VPNs on/off, add a WireGuard VPN fro
 Does NOT:  store keys (they stay in /etc/wireguard, root only), write as root itself
            (that is root_add.sh, called via sudo once per new VPN).
 Files:     wgconf.py (reads .conf) · profiles.py (the VPN list) · texts.py (screen texts) · root_add.sh
+           diagnose.py (the "why?" checks) · history.py (drop history)
 Panels (number key = show/hide):  1 checks   2 devices & traffic   3 log   4 VPN list
 Keys: u connect home VPN · d disconnect · Enter/w selected VPN on/off · a add VPN · x remove from list
-      c re-run checks · n netcheck · p ping device · o no-sudo for home VPN · l log · m maximize · ? help · q quit
+      t deep test (MTU, stalls) · h drop history · c re-run checks · n netcheck · p ping device · o no-sudo for home VPN · l log · m maximize · ? help · q quit
 """
 from __future__ import annotations
 
@@ -27,11 +28,11 @@ from textual.screen import ModalScreen
 from textual.widgets import Button, Checkbox, DataTable, DirectoryTree, Footer, Input, Label, Sparkline, Static
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-import profiles, vault, wgconf                                   # noqa: E402  (files next to this one)
+import diagnose, history, profiles, vault, wgconf               # noqa: E402  (files next to this one)
 from texts import T, L                                    # noqa: E402
 import texts as TX                                        # noqa: E402
 
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 
 # ╔══════════════════════════════════════════════════════════════════╗
 # ║  CHANGE HERE – nothing else in this file  (env variable wins)    ║
@@ -269,7 +270,8 @@ class AddVpn(ModalScreen[dict | None]):
         strip = bool(self.info.hooks) and self.query_one("#strip", Checkbox).value
         self.dismiss({"profile": {"name": self.query_one("#name", Input).value.strip() or iface, "interface": iface,
                                   "type": "wireguard", "full_tunnel": self.info.full_tunnel,
-                                  "networks": self.info.allowed_ips, "dns": self.info.dns, "checks": good},
+                                  "networks": self.info.allowed_ips, "dns": self.info.dns, "endpoints": self.info.endpoints,
+                                  "checks": good},
                       "text": wgconf.strip_hooks(self.text) if strip else self.text})
 
 def targets_block(sugg: list[str], value: str):
@@ -476,7 +478,7 @@ class MazeWalker(App):
         Binding("w", "toggle_sel", "on/off"),
         Binding("a", "add", "add VPN"), Binding("e", "edit", "edit"), Binding("x", "remove", "remove"),
         Binding("b", "export", "export"), Binding("i", "import", "import"),
-        Binding("c", "checks", "check now"),
+        Binding("c", "checks", "check now"), Binding("t", "deep", "deep test"), Binding("h", "history", "drops"),
         Binding("n", "netcheck", "netcheck", show=False), Binding("p", "ping", "ping", show=False), Binding("o", "operator", "no-sudo", show=False),
         Binding("l", "logs", "log", show=False), Binding("m", "maximize", "max"), Binding("question_mark", "help", "help"), Binding("q", "quit", "quit"),
     ]
@@ -496,6 +498,9 @@ class MazeWalker(App):
         self.sel: str | None = HOME if self.has_home else (self.profiles[0]["interface"] if self.profiles else None)
         self.wg_prev: dict = {}; self.wg_rate: dict = {}; self.wg_hs: dict = {}   # per interface
         self.safety: dict[str, str] = {}             # interface → why MazeWalker switched it off
+        self.wg_check_bytes: dict[str, tuple] = {}   # interface → (rx, tx) at the last check (step "data both ways")
+        self.deep: dict[str, list[tuple]] = {}       # interface → rows of the last deep test (t), until it goes off
+        history.close_stale()
 
     def compose(self) -> ComposeResult:
         yield Static(id="header")
@@ -658,29 +663,47 @@ class MazeWalker(App):
             add("info", L("Your targets: none", "Deine Ziele: keine"), "", L("e = edit → targets (optional)", "e = bearbeiten → Ziele (optional)"))
         return rows
 
+    def probe(self) -> diagnose.Probe:
+        return diagnose.Probe(run=run, ping=ping, tcp=tcp)
+
+    def skip_devs(self) -> list[str]:
+        """Interfaces that are VPNs, not local networks (for router / clash checks)."""
+        return [p["interface"] for p in self.profiles] + ["tailscale0"]
+
     def wg_steps(self, p: dict) -> list[tuple]:
-        """Fixed order for one WireGuard VPN: 1 server answers · 2 internet/networks · 3+ your targets.
-        The first ✗ is where the problem is."""
+        """Fixed order for one WireGuard VPN: 1 server answers · 2 data both ways · 3 internet/networks ·
+        (address clash) · DNS in the tunnel · your targets · deep test. The first ✗ is where the problem is.
+        Lines without a number under a step = "why?" (diagnose.py)."""
         rows = []; add = lambda *r: rows.append(r)
-        i = p["interface"]
+        why = lambda rs: rows.extend((*r, True) for r in rs)      # sub-rows: no number
+        i = p["interface"]; pr = self.probe()
         if not wg_up(i):
-            self.wg_hs[i] = None
+            self.wg_hs[i] = None; self.wg_check_bytes.pop(i, None); self.deep.pop(i, None)
             if i in self.safety:
                 add("fail", L("Server answers?  NO – switched off for safety", "Server antwortet?  NEIN – zur Sicherheit ausgeschaltet"),
                     self.safety[i], TX.NO_ANSWER_FIX)
+                why(diagnose.local_rows(pr, self.skip_devs(), INTERNET_TEST, full_tunnel_on=False))
+                why(diagnose.endpoint_rows(pr, p.get("endpoints")))
             else:
                 add("info", L("Switched off", "Ausgeschaltet"), "", L("Enter = switch on", "Enter = einschalten"))
+            rows.extend(diagnose.clash_rows(pr, self.skip_devs(), p, on=False))
             return rows
         hs = wg_handshake_age(i); self.wg_hs[i] = hs
         if hs is None:
             add("info", L("Server answers?  can't see", "Server antwortet?  nicht sichtbar"), "", L("run install.sh again (adds the permission)", "install.sh nochmal ausführen (fügt die Berechtigung hinzu)"))
         elif hs == -1:
             add("fail", L("Server answers?  NEVER", "Server antwortet?  NIE"), L("this device sends, nothing comes back", "dieses Gerät sendet, nichts kommt zurück"), TX.NO_ANSWER_FIX)
+            why(diagnose.local_rows(pr, self.skip_devs(), INTERNET_TEST, full_tunnel_on=bool(p.get("full_tunnel"))))
+            why(diagnose.endpoint_rows(pr, p.get("endpoints")))
         elif hs > HANDSHAKE_STALE_S:
             add("warn", L(f"Server answers?  last {iso_in(hs)} ago", f"Server antwortet?  zuletzt vor {iso_in(hs)}"), L("normal when idle", "normal, wenn nichts läuft"), L("if pages hang: off/on", "wenn Seiten hängen: aus/an"))
         else:
             add("ok", L(f"Server answers  ({iso_in(hs)} ago)", f"Server antwortet  (vor {iso_in(hs)})"), "", "")
         answered = hs is not None and hs >= 0
+        now_b = wg_bytes(i); prev_b = self.wg_check_bytes.get(i); self.wg_check_bytes[i] = now_b
+        if answered:
+            d = diagnose.data_row(diagnose.data_flow(prev_b, now_b), *(now_b[k] - (prev_b or now_b)[k] for k in (0, 1)))
+            if d: add(*d)
         if p.get("full_tunnel"):
             if not answered:
                 add("info", L("Internet through the VPN?  – (step 1 first)", "Internet über das VPN?  – (erst Schritt 1)"), "", "")
@@ -693,6 +716,9 @@ class MazeWalker(App):
             nets = p.get("networks") or []
             add("info", L("Through the VPN: only ", "Über das VPN: nur ") + (", ".join(nets) if nets else L("the networks in its config", "die Netze aus der Konfiguration")),
                 L("everything else uses your normal internet", "alles andere nutzt dein normales Internet"), "")
+        rows.extend(diagnose.clash_rows(pr, self.skip_devs(), p, on=True))
+        if answered:
+            rows.extend(diagnose.dns_rows(pr, p.get("dns") or []))
         for c in p.get("checks") or []:
             cname, hp = c.split("=", 1)
             if not answered:
@@ -702,10 +728,15 @@ class MazeWalker(App):
                 "" if okk else L("wrong address, target off, or not allowed for this VPN client", "falsche Adresse, Ziel aus, oder für diesen VPN-Client nicht freigegeben"))
         if not p.get("checks"):
             add("info", L("Your targets: none", "Deine Ziele: keine"), "", L("e = edit → targets (optional)", "e = bearbeiten → Ziele (optional)"))
+        rows.extend(self.deep.get(i, []))
         return rows
 
     def _set_steps(self, steps):
         self.steps = steps; self.checked_at = time.strftime("%H:%M:%S")
+        try:
+            history.record({k: (lambda f: f[:2] if f else None)(diagnose.first_problem(r)) for k, r in steps.items()})
+        except OSError:
+            pass                                      # history is a bonus – a read-only home must not stop the checks
         self.render_detail(); self.render_header(); self.render_vpns()
 
     def render_detail(self):
@@ -714,18 +745,34 @@ class MazeWalker(App):
         if not self.sel:
             s.append(TX.NO_PROFILES, style="dim")
         icon = {"ok": ("✓", "green"), "warn": ("!", "yellow"), "fail": ("✗", "bold red"), "info": ("·", "dim")}
-        for n, (state, title, detail, fix) in enumerate(rows, 1):
+        n = 0
+        for row in rows:
+            state, title, detail, fix = row[:4]
             i, c = icon[state]
-            s.append(f" {n} ", style="bold"); s.append(f"{i} ", style=c); s.append(title + "\n", style="bold" if state == "fail" else "")
-            if detail: s.append(f"      {detail}\n", style="dim")
+            if diagnose.is_sub(row):                  # "why?" line under the step above
+                s.append("     └ ", style="dim"); s.append(f"{i} ", style=c); s.append(title + "\n", style="bold" if state == "fail" else "")
+                pad = "         "
+            else:
+                n += 1
+                s.append(f" {n} ", style="bold"); s.append(f"{i} ", style=c); s.append(title + "\n", style="bold" if state == "fail" else "")
+                pad = "      "
+            if detail: s.append(f"{pad}{detail}\n", style="dim")
             if fix:
                 for line in fix.split("\n"):
-                    s.append(f"      → {line}\n", style="cyan")
+                    s.append(f"{pad}→ {line}\n", style="cyan")
         if rows:
-            first = next((n for n, r in enumerate(rows, 1) if r[0] == "fail"), None)
-            s.append("\n" + (L(f"Problem at step {first}.", f"Problem bei Schritt {first}.") if first else L("No problem found.", "Kein Problem gefunden.")),
-                     style="bold red" if first else "green")
+            fp = diagnose.first_problem(rows)
+            s.append("\n" + (L(f"Problem at step {fp[0]}.", f"Problem bei Schritt {fp[0]}.") + (f"  {TX.WHY_CAUSE}{fp[2]}" if fp[2] else "")
+                             if fp else L("No problem found.", "Kein Problem gefunden.")),
+                     style="bold red" if fp else "green")
             s.append(f"  ·  {self.checked_at}  ·  c = {L('check now', 'jetzt prüfen')}", style="dim")
+            last = next((e for e in reversed(history.load().get(self.sel or "", [])) if e.get("end") is not None), None)
+            if last:
+                d = history.duration(last)
+                s.append("\n" + TX.HIST_LAST.format(start=time.strftime("%d.%m. %H:%M", time.localtime(last["start"])),
+                                                     dur=iso_in(d) if d is not None else "?", step=last["step"]), style="dim")
+            hints = [TX.HIST_HINT] + ([TX.DEEP_HINT] if self.sel != HOME else [])
+            s.append("\n" + "  ·  ".join(hints), style="dim")
         self.query_one("#detail-body", Static).update(s)
 
     def conn_state(self, key: str) -> tuple[str, str]:
@@ -1044,6 +1091,8 @@ class MazeWalker(App):
         for p in pl["add"]:
             if p["interface"] in pl["configs"] and p["interface"] not in ok_ifaces:
                 continue                                  # config failed to install → don't list a VPN that can't work
+            if p["interface"] in ok_ifaces:
+                p["endpoints"] = wgconf.inspect(pl["configs"][p["interface"]]).endpoints
             if profiles.add(dict(p)) == "":
                 added += 1
         if pl["home"]:
@@ -1108,7 +1157,7 @@ class MazeWalker(App):
             self.notify(TX.EDIT_FAILED, severity="error", timeout=10); return
         info = wgconf.inspect(new_text)
         profiles.update(i, {"name": res["name"], "checks": res["checks"], "full_tunnel": info.full_tunnel,
-                            "networks": info.allowed_ips, "dns": info.dns})
+                            "networks": info.allowed_ips, "dns": info.dns, "endpoints": info.endpoints})
         self.profiles = profiles.load(); self.show_sel(); self.render_vpns(); self.run_checks()
         if changed and wg_up(i) and await self.push_screen_wait(Confirm(TX.EDIT_RESTART.format(name=res["name"]))):
             run(["sudo", "-n", "wg-quick", "down", i], timeout=30)
@@ -1131,6 +1180,40 @@ class MazeWalker(App):
                 return subprocess.run(["sudo", "bash", ROOT_EDIT, iface, conf]).returncode
         finally:
             shutil.rmtree(tmpdir, ignore_errors=True)   # our own temp copy (holds the key) – not user data
+
+    @work(thread=True, exclusive=True, group="deep")
+    def action_deep(self):
+        """t: slow tests for the selected WireGuard VPN (~30 s): biggest packet that gets through + stall pattern.
+        Results stay in the step list until the VPN goes off."""
+        p = self.sel_profile()
+        if not p:
+            return
+        i = p["interface"]
+        if not wg_up(i) or self.wg_hs.get(i) == -1:          # None = handshake not visible – test anyway
+            self.call_from_thread(self.notify, TX.DEEP_NEEDS_ON, severity="warning", timeout=6); return
+        self.call_from_thread(self.notify, TX.DEEP_RUNNING, timeout=8)
+        pr, target = self.probe(), diagnose.deep_target(p, knock_target(p))
+        rows = diagnose.mtu_rows(pr, target, diagnose.iface_mtu(i)) + diagnose.stall_rows(pr, target)
+        stamp = time.strftime("%H:%M")
+        self.deep[i] = [(st, f"{TX.DEEP_TITLE} {stamp}: {t}", d, f) for st, t, d, f in rows]
+        self.call_from_thread(self.run_checks)
+
+    @work
+    async def action_history(self):
+        """h: drop history of the selected connection, newest first."""
+        if not self.sel:
+            return
+        evs = list(reversed(history.load().get(self.sel, [])))
+        body = Text()
+        if not evs:
+            body.append(TX.HIST_NONE, style="dim")
+        for e in evs:
+            d = history.duration(e)
+            dur = TX.HIST_UNKNOWN if e.get("end") == "?" else (TX.HIST_NOW + f" ({iso_in(d)})" if e.get("end") is None else iso_in(d))
+            body.append(time.strftime("%d.%m.%Y %H:%M", time.localtime(e["start"])), style="bold")
+            body.append(f"   {dur}\n", style="bold red" if e.get("end") is None else "")
+            body.append(f"   {L('step', 'Schritt')} {e.get('step')}: {e.get('title', '')}\n\n", style="dim")
+        await self.push_screen_wait(TextView(TX.HIST_TITLE.format(name=self.conn_name(self.sel)), body))
 
     @work
     async def action_operator(self):
@@ -1176,13 +1259,23 @@ class MazeWalker(App):
          Home VPN selected → its devices and log are shown too.
 
 [bold]Keys[/]   ↑↓ select · Enter on/off (or add, on the "+" row) · a add VPN · e edit · x remove from list
-       c check now · m maximize · ? help · q quit      home VPN: n netcheck · p ping device · l log · o no sudo
+       c check now · t deep test · h drop history · m maximize · ? help · q quit
+       home VPN: n netcheck · p ping device · l log · o no sudo
 
 [bold]WireGuard steps[/]
   1 Server answers?        the server must answer within ~1 s. Full tunnel without answer for {SAFETY_WAIT_S} s
                            → switched off again automatically, so your internet keeps working
-  2 Internet through it?   (full tunnel) or which networks go through it (split tunnel)
-  3+ Your targets          optional. Name=address → ping · Name=address:port → connection
+     └ why?               if the server never answers: does your router answer, does the internet work
+                           WITHOUT the VPN (then it's the VPN), does the server name resolve
+  2 Data both ways         data goes out but nothing comes back = server drops it (forwarding / NAT)
+  3 Internet through it?   (full tunnel) or which networks go through it (split tunnel)
+    Address clash          only shown when your local network (café, hotel) uses the VPN's range
+    DNS in the tunnel      the config's DNS servers answer? A dead one makes every page wait
+  + Your targets           optional. Name=address → ping · Name=address:port → connection
+
+[bold]Deep test[/] (t, ~30 s, VPN on): biggest packet that gets through (suggests an MTU) and the stall pattern
+  (fast replies mixed with seconds-long ones = same config on another device, one config per device).
+[bold]Drop history[/] (h): when a connection broke, for how long, at which step.
 
 [bold]Targets[/] = things BEHIND the VPN you want to reach (router, file server, intranet).
   You don't need any – steps 1 and 2 work alone. Suggestions come from the config (its DNS server).

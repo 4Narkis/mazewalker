@@ -181,3 +181,86 @@ T.update({
     "VAULT_NO_LIB": L("Encryption needs the 'cryptography' package – run install.sh again.", "Verschlüsselung braucht das Paket 'cryptography' – install.sh nochmal ausführen."),
     "VAULT_WRITE": L("Can't write the file there.", "Datei kann dort nicht geschrieben werden."),
 })
+
+# ── 0.6 deeper diagnosis (diagnose.py) – "why?" rows under a failed step ──
+WHY_NO_ROUTER = L("Why? This device has no way out (no default route)", "Warum? Dieses Gerät hat keinen Weg nach draußen (keine Standardroute)")
+WHY_NO_ROUTER_FIX = L("not connected to Wi-Fi / cable – it's not the VPN", "nicht mit WLAN / Kabel verbunden – es liegt nicht am VPN")
+WHY_ROUTER_OK = L("Your router answers ({gw})", "Dein Router antwortet ({gw})")
+WHY_ROUTER_SILENT = L("Your router ({gw}) doesn't answer ping", "Dein Router ({gw}) antwortet nicht auf Ping")
+WHY_ROUTER_SILENT_DETAIL = L("some routers ignore ping – only a problem if the next line fails too",
+                             "manche Router ignorieren Ping – nur ein Problem, wenn die nächste Zeile auch scheitert")
+WHY_NET_OK = L("Internet without the VPN works → the problem is the VPN", "Internet ohne VPN geht → das Problem ist das VPN")
+WHY_NET_FAIL = L("Internet without the VPN does NOT work either → it's not the VPN",
+                 "Internet ohne VPN geht auch NICHT → es liegt nicht am VPN")
+WHY_NET_FAIL_FIX = L("fix the normal internet first (Wi-Fi login page? router? provider?)",
+                     "erst das normale Internet reparieren (WLAN-Anmeldeseite? Router? Anbieter?)")
+WHY_NET_UNTESTABLE = L("Internet without the VPN: can't test while the full tunnel is on (the safety switch-off will tell)",
+                       "Internet ohne VPN: nicht prüfbar, solange der volle Tunnel an ist (die Sicherheits-Abschaltung zeigt es)")
+WHY_EP_OK = L("Server name {host} resolves → {ip}", "Servername {host} wird gefunden → {ip}")
+WHY_EP_FAIL = L("Server name {host} does NOT resolve", "Servername {host} wird NICHT gefunden")
+WHY_EP_FAIL_FIX = L("typo in Endpoint, or the name (dynamic DNS) is gone – ask the admin for the current address",
+                    "Tippfehler im Endpoint, oder der Name (DynDNS) ist weg – Admin nach der aktuellen Adresse fragen")
+WHY_EP_UNKNOWN = L("Server name: not known yet (VPN added before 0.6)", "Servername: noch unbekannt (VPN vor 0.6 hinzugefügt)")
+WHY_EP_UNKNOWN_FIX = L("press e and Save once – MazeWalker then remembers the server address",
+                       "e drücken und einmal Speichern – dann merkt sich MazeWalker die Serveradresse")
+WHY_CAUSE = L("cause: ", "Ursache: ")
+
+DATA_OK = L("Data flows both ways", "Daten fließen in beide Richtungen")
+DATA_QUIET = L("Data: quiet right now (nothing sent)", "Daten: gerade ruhig (nichts gesendet)")
+DATA_OUT_ONLY = L("Data goes OUT, nothing comes BACK", "Daten gehen RAUS, nichts kommt ZURÜCK")
+DATA_DETAIL = L("since last check: ↓ {rx} B  ↑ {tx} B", "seit letzter Prüfung: ↓ {rx} B  ↑ {tx} B")
+DATA_OUT_ONLY_FIX = L("the server answers the handshake but drops your data – ask the admin: forwarding / NAT / AllowedIPs for this client on the server",
+                      "der Server antwortet beim Handshake, verwirft aber deine Daten – Admin fragen: Weiterleitung / NAT / AllowedIPs für diesen Client am Server")
+
+DNS_OK = L("DNS server {ip} answers", "DNS-Server {ip} antwortet")
+DNS_SILENT = L("DNS server {ip} does NOT answer", "DNS-Server {ip} antwortet NICHT")
+DNS_SILENT_DETAIL = L("every name lookup waits for it → pages load very slowly or not at all",
+                      "jede Namensabfrage wartet darauf → Seiten laden sehr langsam oder gar nicht")
+DNS_SILENT_FIX = L("e → empty the DNS field (uses your normal DNS), or ask the admin which DNS this VPN should use",
+                   "e → DNS-Feld leeren (nutzt dein normales DNS), oder Admin fragen, welcher DNS für dieses VPN gilt")
+DNS_REFUSED = L("DNS server {ip} answers but refuses this device", "DNS-Server {ip} antwortet, lehnt dieses Gerät aber ab")
+DNS_REFUSED_FIX = L("the DNS server only allows certain addresses – ask the admin to allow the VPN range",
+                    "der DNS-Server erlaubt nur bestimmte Adressen – Admin bitten, den VPN-Bereich zu erlauben")
+
+CLASH = L("Address clash: your local network {lan} uses the same range as this VPN",
+          "Adresskonflikt: dein lokales Netz {lan} nutzt denselben Bereich wie dieses VPN")
+CLASH_DETAIL = L("typical in cafés / hotels – addresses in that range go to the local network, not into the VPN",
+                 "typisch in Cafés / Hotels – Adressen in dem Bereich gehen ins lokale Netz, nicht ins VPN")
+CLASH_FIX = L("use another network (phone hotspot), or ask the admin to move the VPN to a less common range",
+              "anderes Netz nutzen (Handy-Hotspot), oder Admin bitten, das VPN in einen selteneren Bereich zu legen")
+CLASH_FIX_HOSTS = L("e → networks: add {nets} (exact routes beat the local network)",
+                    "e → Netze: {nets} hinzufügen (genaue Routen schlagen das lokale Netz)")
+CLASH_FIX_FULL = L("use another network (phone hotspot), or switch to split tunnel and add your targets as /32",
+                   "anderes Netz nutzen (Handy-Hotspot), oder auf geteilten Tunnel umstellen und Ziele als /32 eintragen")
+
+DEEP_TITLE = L("Deep test", "Tiefentest")
+DEEP_RUNNING = L("Deep test runs (~30 s): packet size + stall pattern …", "Tiefentest läuft (~30 s): Paketgröße + Hänger-Muster …")
+DEEP_NEEDS_ON = L("Deep test needs the VPN on and the server answering (step 1).",
+                  "Tiefentest braucht das VPN an und eine Serverantwort (Schritt 1).")
+DEEP_HINT = L("t = deep test (packet size, stalls)", "t = Tiefentest (Paketgröße, Hänger)")
+MTU_NO_TARGET = L("No address inside the tunnel to test with – add a target (e)",
+                  "Keine Adresse im Tunnel zum Testen – ein Ziel eintragen (e)")
+MTU_NO_ANSWER = L("{t} doesn't answer ping – can't test the packet size", "{t} antwortet nicht auf Ping – Paketgröße nicht prüfbar")
+MTU_NO_ANSWER_FIX = L("add a target that answers ping (e.g. the VPN's router)", "ein Ziel eintragen, das auf Ping antwortet (z. B. den Router im VPN)")
+MTU_OK = L("Packet size: full {mtu} bytes get through to {t}", "Paketgröße: volle {mtu} Bytes kommen bei {t} an")
+MTU_SMALL = L("Packet size: only {best} of {mtu} bytes get through", "Paketgröße: nur {best} von {mtu} Bytes kommen durch")
+MTU_SMALL_FIX = L("e → MTU = {best}. Big packets get lost on the way: small things work, big downloads / pages hang",
+                  "e → MTU = {best}. Große Pakete gehen unterwegs verloren: Kleines geht, große Downloads / Seiten hängen")
+STALL_STATS = L("{n}/{sent} replies · fastest {lo:.0f} ms · middle {med:.0f} ms · slowest {hi:.0f} ms",
+                "{n}/{sent} Antworten · schnellste {lo:.0f} ms · Mitte {med:.0f} ms · langsamste {hi:.0f} ms")
+STALL_OK = L("No stalls", "Keine Hänger")
+STALL_FOUND = L("Stalls: most replies fast, some take seconds", "Hänger: meist schnelle Antworten, manche brauchen Sekunden")
+STALL_FIX = L("typical when the SAME config runs on another device too – one config per device (ask the admin for a second one)\n"
+              "less often: very weak Wi-Fi",
+              "typisch, wenn DIESELBE Konfiguration auch auf einem anderen Gerät läuft – eine Konfiguration pro Gerät (Admin nach einer zweiten fragen)\n"
+              "seltener: sehr schwaches WLAN")
+STALL_LOSS = L("Packets get lost", "Pakete gehen verloren")
+STALL_LOSS_FIX = L("weak Wi-Fi or a busy line – test on cable / mobile data", "schwaches WLAN oder volle Leitung – mit Kabel / mobilen Daten testen")
+STALL_DEAD = L("{t}: no reply at all", "{t}: gar keine Antwort")
+
+HIST_TITLE = L("Drop history – {name}", "Ausfälle – {name}")
+HIST_NONE = L("No drops recorded.", "Keine Ausfälle aufgezeichnet.")
+HIST_LAST = L("Last drop: {start} · {dur} · step {step}", "Letzter Ausfall: {start} · {dur} · Schritt {step}")
+HIST_NOW = L("still broken", "noch gestört")
+HIST_UNKNOWN = L("end unknown (MazeWalker was closed)", "Ende unbekannt (MazeWalker war zu)")
+HIST_HINT = L("h = drop history", "h = Ausfälle")

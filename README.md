@@ -15,6 +15,9 @@ Most VPN apps give you an on/off switch. When something doesn't work you're on y
   1. Does the server answer? (WireGuard handshake)
   2. Internet through the VPN (full tunnel) / which networks go through it (split tunnel)
   3. Your own targets behind the VPN – `Router=192.168.20.1` (ping) or `NAS=192.168.20.10:445` (connection)
+- **It asks *why*.** Server never answers? MazeWalker checks your router, the internet **without** the VPN (is it even the VPN?) and the server name. Plus: data going out but nothing coming back, a dead DNS server inside the tunnel, and the café/hotel **address clash** (local Wi-Fi uses the VPN's range) – with the exact fix.
+- **Deep test** (`t`, ~30 s): finds the biggest packet that gets through and suggests an MTU, and spots the stall pattern that usually means *the same config runs on another device*.
+- **Drop history** (`h`): when a connection broke, for how long, at which step.
 - **Safety switch-off.** A full tunnel whose server never answers kills your whole internet. If there's no answer within 20 s, MazeWalker switches it off again.
 - **Add a VPN without the terminal** – pick the `.conf` file, MazeWalker shows full/split tunnel, the server, and **any commands the config would run as root** (`PostUp` & co.) – removed by default. Most VPN tools never tell you about those.
 - **Edit without touching files** – full ↔ split tunnel, DNS, MTU, targets. The old config is kept as `.bak-<time>`.
@@ -44,6 +47,8 @@ mazewalker
 | `x` | remove from the list (the config file stays) |
 | `b` / `i` | export / import |
 | `c` | check now |
+| `t` | deep test (packet size, stalls) |
+| `h` | drop history |
 | `?` | help |
 
 ## Security – how it handles root
@@ -57,7 +62,7 @@ mazewalker
 
 `0.x` – young and moving. Tested automatically with fakes (`tests/run.sh`, also in CI) and by hand on Arch Linux. Bug reports with the output of the step view are very welcome.
 
-**What's next:** see the [roadmap](ROADMAP.md) – deeper diagnosis, sync between your devices without an account, SSH, a window version.
+**What's next:** see the [roadmap](ROADMAP.md) – German everywhere, notifications, sync between your devices without an account, SSH, a window version.
 
 ## Related
 

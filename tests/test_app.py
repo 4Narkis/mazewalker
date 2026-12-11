@@ -4,7 +4,7 @@ import asyncio, os, sys, tempfile, unittest
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 tmp = tempfile.mkdtemp()
-os.environ.update(MAZEWALKER_PROFILES=os.path.join(tmp, "p.json"), TS_BIN="no-tailscale-in-tests", VPN_CHECKS="", MAZEWALKER_LANG="en")
+os.environ.update(MAZEWALKER_PROFILES=os.path.join(tmp, "p.json"), MAZEWALKER_HISTORY=os.path.join(tmp, "h.json"), TS_BIN="no-tailscale-in-tests", VPN_CHECKS="", MAZEWALKER_LANG="en")
 try:
     import textual  # noqa: F401
 except ImportError:
@@ -127,6 +127,31 @@ class T(unittest.TestCase):
                 d.save(); await pilot.pause(); self.assertEqual(out, [])
                 d.query_one("#pw2", Input).value = "long enough pw"; d.save()
                 self.assertTrue(out[0]["configs"]); self.assertEqual(out[0]["password"], "long enough pw")
+        asyncio.run(go())
+
+    def test_why_rows_and_history(self):
+        """0.6: server never answers → "why?" lines (router ok, internet without VPN fails → cause), history entry."""
+        import mazewalker as vpn_top, history
+        from unittest import mock
+        routes = '[{"dst":"default","gateway":"192.168.1.1","dev":"wlan0"},{"dst":"192.168.1.0/24","dev":"wlan0","scope":"link"}]'
+        fake_run = lambda a, timeout=0: (0, routes) if a[:2] == ["ip", "-j"] else (1, "")
+        p = {"name": "Split", "interface": "split1", "full_tunnel": False, "networks": ["192.168.1.0/24"],
+             "endpoints": ["vpn.example.org:51820"], "checks": []}
+        async def go():
+            app = vpn_top.MazeWalker()
+            async with app.run_test(size=(140, 40)) as pilot:
+                with mock.patch.object(vpn_top, "wg_up", lambda i: True), mock.patch.object(vpn_top, "wg_handshake_age", lambda i: -1), \
+                     mock.patch.object(vpn_top, "run", fake_run), mock.patch.object(vpn_top, "ping", lambda h: True), \
+                     mock.patch.object(vpn_top, "tcp", lambda h, port, timeout=0: False), mock.patch.object(vpn_top, "wg_bytes", lambda i: (0, 900)):
+                    rows = vpn_top.MazeWalker.wg_steps(app, p)
+                subs = [r for r in rows if len(r) > 4]
+                self.assertEqual([r[0] for r in subs], ["ok", "fail", "fail"])        # router ok · internet fails · name doesn't resolve
+                self.assertTrue(any("Address clash" in r[1] for r in rows))           # café range = VPN range
+                app.sel = "split1"; app._set_steps({"split1": rows})             # no pause: the real background check would overwrite it
+                out = str(app.query_one("#detail-body").render())
+                self.assertIn("Problem at step 1.", out); self.assertIn("cause: Internet without the VPN does NOT work", out)
+                self.assertIn("└", out)
+                self.assertEqual(history.load()["split1"][0]["step"], 1)
         asyncio.run(go())
 
     def test_knock_target(self):

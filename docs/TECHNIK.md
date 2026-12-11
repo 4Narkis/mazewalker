@@ -28,9 +28,14 @@
 | VPN list location | `profiles.py` `PROFILES_FILE` or env `MAZEWALKER_PROFILES` | `/tmp/p.json` |
 | allowed short-name characters | `wgconf.py` `IFACE_PATTERN` **and** `root_add.sh` **and** `install.sh` (same regex 3×) | – |
 | language | `texts.py` `LANGUAGE` or env `MAZEWALKER_LANG` | `de` |
+| DNS test timeout | `diagnose.py` `DNS_TIMEOUT_S` | `3.0` |
+| "out, nothing back" threshold | `diagnose.py` `DATA_MIN_TX_BYTES` | `8192` |
+| lowest MTU tried / suggested | `diagnose.py` `MTU_PROBE_MIN` | `1200` |
+| stall test length / thresholds | `diagnose.py` `STALL_PINGS`, `STALL_RTT_MS`, `STALL_FACTOR`, `LOSS_WARN_PCT` | `40`, `800`, `8`, `10` |
+| history file / events kept | `history.py` `HISTORY_FILE` or env `MAZEWALKER_HISTORY`, `MAX_EVENTS` | `100` |
 
 ## Tests
-`bash tests/run.sh` – wgconf, profiles, headless window test (Textual `run_test`). Fakes only: no root, no network, no WireGuard.
+`bash tests/run.sh` – wgconf, profiles, vault, diagnose, history, headless window test (Textual `run_test`). Fakes only: no root, no network, no WireGuard.
 
 ## 0.3.0 – steps and safety
 - `run_checks` → `self.steps[key]` per connection (`home` or interface); `render_detail` shows only `self.sel`.
@@ -48,3 +53,14 @@
 - Encrypted: header `{format, version, encrypted, kdf{argon2id, memory_kib, iterations, lanes, salt}, cipher{chacha20-poly1305, nonce}}` + `data`. The header is the AEAD associated data, so weakening the KDF settings or swapping the nonce makes the file fail to open.
 - Import: `vault.plan()` → add only new interfaces, home only if none set, configs only for added VPNs → `root_add_many` (one sudo session) with hooks stripped.
 - `install.sh --import FILE` = same plan for plain files (e.g. a personal settings file kept in a private repo).
+
+## 0.6.0 – deeper diagnosis
+- `diagnose.py`: every check takes a `Probe(run, ping, tcp, dns)` → tests use fakes. Returns rows `(state, title, detail, fix[, sub])`.
+- **Sub-rows** (5th field `True`) = "why?" lines under a step: rendered with `└`, no number, never "the problem". `first_problem(rows)` → (step, title, cause = first failed sub-row under it). Used by the detail view and the history.
+- Why-rows when step 1 fails (never answered, or safety switch-off): `local_rows` (default gateway from `ip -j route show table main` → ping; internet via `INTERNET_TEST` TCP – skipped while a full tunnel is on, it would go into the tunnel) and `endpoint_rows` (`getent ahosts`; IP endpoints skipped; `endpoints` missing in pre-0.6 profiles → hint to save once with e).
+- Step "data both ways": rx/tx from sysfs at this check vs the last (`wg_check_bytes`). Warn only if ≥ `DATA_MIN_TX_BYTES` out and 0 back (keepalive/rekey traffic is far below).
+- DNS in tunnel: raw UDP query `. NS` (any resolver answers, REFUSED counts as an answer) – stdlib only, `DNS_TIMEOUT_S` per server.
+- Address clash: local `scope link` routes (not VPN interfaces) vs VPN networks. Split: clash if a VPN route is as wide as or wider than the local one (a more specific route wins, so `/32` fixes it). Full tunnel: wg-quick sets `suppress_prefixlength 0`, so local routes always win → only targets inside the local range clash.
+- Deep test `t` (thread): target = first check target, else config DNS, else knock target. MTU = binary search with `ping -M do -s size-28` between `MTU_PROBE_MIN` and the interface MTU (~8 probes). Stall = `STALL_PINGS` pings, pattern via `stall_pattern` (max ≥ `STALL_RTT_MS` and ≥ `STALL_FACTOR` × median). Rows kept in `self.deep[iface]` until the VPN goes off.
+- `history.py`: `record({key: (step, title) | None})` after every check run, writes only on change; one event per problem period (step changes inside stay one event); `close_stale()` at start marks leftovers `end: "?"`. Home VPN key = `home`.
+- Honest limits: IPv4 routes only for the clash check; the stall pattern is a hint (very weak Wi-Fi can look similar); a router that ignores ping is shown as `!`, not `✗`.

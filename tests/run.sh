@@ -5,5 +5,5 @@ set -euo pipefail
 cd "$(dirname "$0")"
 PY=python3; [ -x ~/.local/share/mazewalker/venv/bin/python ] && PY=~/.local/share/mazewalker/venv/bin/python
 [ -n "${MAZEWALKER_TEST_PY:-}" ] && PY="$MAZEWALKER_TEST_PY"
-"$PY" -m unittest -v test_wgconf test_profiles test_vault test_app
+"$PY" -m unittest -v test_wgconf test_profiles test_vault test_diagnose test_history test_app
 bash -n ../install.sh ../root_add.sh ../root_edit.sh && echo "shell syntax OK"

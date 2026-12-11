@@ -8,6 +8,14 @@
 - **Rechts:** nur die gewählte Verbindung, als Schritte 1, 2, 3 … Das **erste ✗** ist das Problem, die türkisen Zeilen sagen, was zu tun ist.
 - **Sicherheit:** antwortet der Server eines vollen Tunnels 20 s lang nicht, schaltet MazeWalker ihn selbst wieder aus – dein Internet geht weiter.
 
+## Warum geht es nicht? (ab 0.6)
+- Antwortet der Server nie, stehen unter Schritt 1 eingerückte **„Warum?“-Zeilen**: Router · Internet ohne VPN · Servername. Geht das Internet auch ohne VPN nicht, liegt es **nicht** am VPN.
+- **Daten in beide Richtungen:** „raus ja, zurück nichts“ = der Server verwirft deine Daten → Admin fragen.
+- **DNS-Server antwortet nicht:** jede Seite wartet. **e** → DNS-Feld leeren oder Admin fragen.
+- **Adresskonflikt:** im Café/Hotel hat das WLAN denselben Bereich wie das VPN. Lösung steht dabei (z. B. `192.168.1.10/32` bei Netze eintragen) oder Handy-Hotspot nutzen.
+- **t = Tiefentest** (VPN muss an sein, ~30 s): findet die größte Paketgröße (MTU-Vorschlag) und Hänger. Hänger = meist dieselbe Konfiguration auf zwei Geräten.
+- **h = Ausfälle:** Liste, wann es gestört war, wie lange und bei welchem Schritt.
+
 ## Bearbeiten (e)
 - **WireGuard-VPN:** Name, voller oder geteilter Tunnel (dann Netze eintragen, z. B. `192.168.6.0/24`), DNS, MTU, Ziele. Einmal Passwort zum Lesen, einmal zum Speichern. Die alte Datei bleibt als `.bak-…`.
 - **Heim-VPN:** Anmeldeserver (leer = tailscale.com, sonst z. B. dein Headscale), 'up'-Optionen, ein Name, den nur dein privates DNS kennt, Ziele.

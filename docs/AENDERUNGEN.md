@@ -1,5 +1,14 @@
 # Änderungen – MazeWalker
 
+## 0.6.0 – 11.12.2026 – tiefere Diagnose
+- **„Warum?“-Zeilen** unter Schritt 1, wenn der Server nie antwortet: Router antwortet? · Internet **ohne** VPN geht? (wenn nicht: es liegt nicht am VPN) · Servername wird gefunden? Die Ursache steht unten neben „Problem bei Schritt …“.
+- **Daten in beide Richtungen:** neuer Schritt – „Daten gehen raus, nichts kommt zurück“ = Server verwirft deine Daten (Weiterleitung / NAT).
+- **DNS im Tunnel:** die DNS-Server aus der Konfiguration werden gefragt. Ein toter DNS lässt jede Seite warten.
+- **Adresskonflikt:** dein lokales Netz (Café, Hotel) nutzt denselben Bereich wie das VPN → wird angezeigt, mit genauer /32-Lösung für deine Ziele.
+- **Tiefentest (t, ~30 s):** größte Paketgröße, die durchkommt (MTU-Vorschlag), und Hänger-Muster („gleiche Konfiguration auf einem anderen Gerät“).
+- **Ausfälle (h):** wann eine Verbindung gestört war, wie lange, bei welchem Schritt. Letzter Ausfall steht unter den Schritten. Datei `~/.config/mazewalker/history.json` (darf gelöscht werden).
+- VPNs merken sich jetzt die Serveradresse (kein Geheimnis). Ältere VPNs: einmal **e** → Speichern.
+
 ## 0.5.0 – 11.12.2026 – erste öffentliche Version
 - Neuer Name **MazeWalker** (vorher intern „vpn-top“). Alte Liste aus `~/.config/vpn-top` wird beim ersten Start kopiert, alte Exportdateien öffnen weiter.
 - **Export (b) / Import (i):** VPN-Liste, Heim-Einstellungen, Ziele – optional mit Konfigurationen (dann Passwort Pflicht). Argon2id (RFC 9106) + ChaCha20-Poly1305. Import fügt nur hinzu, überschreibt nie.

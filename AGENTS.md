@@ -8,6 +8,8 @@ Rules for anyone (person or AI) changing this tool: a "change here" block at the
 - **root commands / hooks** = `PreUp/PostUp/PreDown/PostDown` lines – wg-quick runs them as root
 - **home VPN** = Tailscale (tailscale.com or your own Headscale)
 - `L(en, de)` = pick text by language (`texts.py`)
+- **sub-row** = a "why?" line under a step (row tuple with 5th field `True`): no number, never counts as the problem
+- **Probe** = `diagnose.Probe(run, ping, tcp, dns)` – the only way diagnose.py touches the system (tests hand in fakes)
 
 ## Files – one job each
 | File | Job |
@@ -16,6 +18,8 @@ Rules for anyone (person or AI) changing this tool: a "change here" block at the
 | `wgconf.py` | read a .conf: hooks, full/split, name check. Never prints the key |
 | `profiles.py` | VPN list load/save/add/remove (+ `.bak`) |
 | `texts.py` | screen texts EN + DE (new parts; old dashboard texts still inline) |
+| `diagnose.py` | the "why?" checks (router, internet without VPN, server name, data, DNS, clash, MTU, stalls). Probe injected, no root |
+| `history.py` | drop history `~/.config/mazewalker/history.json` (open/close problem periods) |
 | `vault.py` | export/import file: pack/unpack (Argon2id + ChaCha20-Poly1305), import plan |
 | `root_edit.sh` | replace an existing config, old one kept as `.bak-<time>` |
 | `root_add.sh` | the only root writer: config → /etc/wireguard (600) + exact sudo rule. Never overwrites |
@@ -41,3 +45,8 @@ Rules for anyone (person or AI) changing this tool: a "change here" block at the
 - 11.12.2026 – Terminal UI (Textual) first; a window app may follow.
 - 11.12.2026 – Planned sync: all ways optional and swappable (off, file, any Git remote, WebDAV/S3, own relay, device-to-device).
 - 11.12.2026 – Profile list as JSON with `_info`, not TOML. Short names `[A-Za-z0-9_.-]` (wg-quick allows `=+`, sudoers would need escaping).
+- 11.12.2026 – 0.6 diagnosis: "why?" lines are sub-rows under the failed step, not new numbers – the first ✗ stays the place of the problem, the cause is named next to it.
+- 11.12.2026 – Slow tests (MTU probe, stall pattern, ~30 s) only on request (t), never in the 30 s check loop. Results stay until the VPN goes off.
+- 11.12.2026 – Address clash and other rows appear only when there is something to say (no "✓ no clash" clutter).
+- 11.12.2026 – Profiles store the server address (`endpoints`, not secret) so the name check works without root. Old profiles: e → Save once.
+- 11.12.2026 – Drop history as its own JSON file (with `_info`), written only on change, max 50 events per connection; safe to delete.
