@@ -106,4 +106,4 @@ else
 fi
 echo "== check"
 "$PY" -c "import textual, cryptography; print('Textual', textual.__version__, '· cryptography', cryptography.__version__, 'OK')"
-echo "Done. Start: MazeWalker   (a = add a VPN from a .conf file · ? = help)"
+echo "Done. Start: mazewalker  (or \"MazeWalker\" in your app launcher · a = add a VPN · ? = help)"

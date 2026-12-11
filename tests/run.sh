@@ -3,9 +3,10 @@
 # else system python3 (window test is then skipped). Fakes only: no root, no network, no real VPN.
 set -euo pipefail
 cd "$(dirname "$0")"
+export MAZEWALKER_NOTIFY=0          # tests never pop up real desktop messages
 PY=python3; [ -x ~/.local/share/mazewalker/venv/bin/python ] && PY=~/.local/share/mazewalker/venv/bin/python
 [ -n "${MAZEWALKER_TEST_PY:-}" ] && PY="$MAZEWALKER_TEST_PY"
-"$PY" -m unittest -v test_wgconf test_profiles test_vault test_diagnose test_history test_app
+"$PY" -m unittest -v test_wgconf test_profiles test_vault test_diagnose test_history test_notify test_texts test_app
 bash -n ../install.sh ../root_add.sh ../root_edit.sh && echo "shell syntax OK"
 # launcher entry: written into a throw-away HOME, must name the command and open a terminal
 t="$(mktemp -d)"; HOME="$t" XDG_DATA_HOME="" bash ../install.sh --desktop >/dev/null

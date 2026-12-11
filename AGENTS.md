@@ -19,6 +19,7 @@ Rules for anyone (person or AI) changing this tool: a "change here" block at the
 | `profiles.py` | VPN list load/save/add/remove (+ `.bak`) |
 | `texts.py` | screen texts EN + DE (new parts; old dashboard texts still inline) |
 | `diagnose.py` | the "why?" checks (router, internet without VPN, server name, data, DNS, clash, MTU, stalls). Probe injected, no root |
+| `notify.py` | desktop messages: what changed between two check runs (pure) + `notify-send` |
 | `history.py` | drop history `~/.config/mazewalker/history.json` (open/close problem periods) |
 | `vault.py` | export/import file: pack/unpack (Argon2id + ChaCha20-Poly1305), import plan |
 | `root_edit.sh` | replace an existing config, old one kept as `.bak-<time>` |
@@ -51,3 +52,5 @@ Rules for anyone (person or AI) changing this tool: a "change here" block at the
 - 11.12.2026 – Profiles store the server address (`endpoints`, not secret) so the name check works without root. Old profiles: e → Save once.
 - 11.12.2026 – Drop history as its own JSON file (with `_info`), written only on change, max 50 events per connection; safe to delete.
 - 11.12.2026 – Launcher entry via `install.sh` (freedesktop .desktop, `Terminal=true`), not distro-specific – works with Walker and any other launcher.
+- 11.12.2026 – 0.7: every screen text in both languages; `tests/test_texts.py` enforces it. Inline `L()` allowed for short labels, longer texts in `texts.py`.
+- 11.12.2026 – Notifications only while MazeWalker is open (user picked the simple way; a background service may come later). Only changes the user didn't cause: not at start, not for switching on/off. Fallback = in-window message.

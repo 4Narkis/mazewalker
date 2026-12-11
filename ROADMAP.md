@@ -21,8 +21,8 @@ When a step fails, MazeWalker checks *why*:
 - Drop history: when did it break, for how long, which step
 
 ## 0.7 – Polish
-- All texts in English and German
-- Notification when a VPN drops
+- ✅ All texts in English and German (0.7.0)
+- ✅ Notification when a VPN drops or works again – while MazeWalker is open (0.7.0)
 - OpenVPN import
 - Arch (AUR) package
 

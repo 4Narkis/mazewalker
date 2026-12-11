@@ -36,6 +36,7 @@
 | "out, nothing back" threshold | `diagnose.py` `DATA_MIN_TX_BYTES` | `8192` |
 | lowest MTU tried / suggested | `diagnose.py` `MTU_PROBE_MIN` | `1200` |
 | stall test length / thresholds | `diagnose.py` `STALL_PINGS`, `STALL_RTT_MS`, `STALL_FACTOR`, `LOSS_WARN_PCT` | `40`, `800`, `8`, `10` |
+| desktop messages on/off, "works again" | `notify.py` `ENABLED` (env `MAZEWALKER_NOTIFY=0`), `NOTIFY_BACK` | `False` |
 | history file / events kept | `history.py` `HISTORY_FILE` or env `MAZEWALKER_HISTORY`, `MAX_EVENTS` | `100` |
 
 ## Tests
@@ -68,3 +69,10 @@
 - Deep test `t` (thread): target = first check target, else config DNS, else knock target. MTU = binary search with `ping -M do -s size-28` between `MTU_PROBE_MIN` and the interface MTU (~8 probes). Stall = `STALL_PINGS` pings, pattern via `stall_pattern` (max ≥ `STALL_RTT_MS` and ≥ `STALL_FACTOR` × median). Rows kept in `self.deep[iface]` until the VPN goes off.
 - `history.py`: `record({key: (step, title) | None})` after every check run, writes only on change; one event per problem period (step changes inside stay one event); `close_stale()` at start marks leftovers `end: "?"`. Home VPN key = `home`.
 - Honest limits: IPv4 routes only for the clash check; the stall pattern is a hint (very weak Wi-Fi can look similar); a router that ignores ping is shown as `!`, not `✗`.
+
+## 0.7.0 – texts + notifications
+- No screen text is English-only. Short labels may stay inline as `L("…", "…")`; everything else is in `texts.py` (incl. `HELP`, `KEY` = footer labels, `COL` = device table headers; the column keys in `ALL_COLS` stay English, only the shown label is translated).
+- `tests/test_texts.py` loads `texts.py` in English and German (child Python each) and fails if a text is identical in both (allowlist `SAME` for command names) or the `{placeholders}` differ.
+- `notify.py`: `changes(before, now)` – values per connection: problem tuple / `None` (works) / `"off"`. Reported only None→problem (broke) and problem→None (back). New keys (first check, just added) and anything to/from "off" are silent. `desktop()` = `notify-send -a MazeWalker -u critical|normal -i assets/icon.svg -- title body`; False if off/missing → `tell_changes` falls back to the in-window message.
+- `MazeWalker.tell_changes` runs in `_set_steps` after the history; `conn_on()` decides "off" (WireGuard: interface missing and not safety-switched; home: BackendState Stopped). `problem_since` gives the duration for "works again".
+- `tests/run.sh` exports `MAZEWALKER_NOTIFY=0`, so tests never pop up real messages.

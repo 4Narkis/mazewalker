@@ -7,7 +7,7 @@ Does:      show status/speed/checks, switch VPNs on/off, add a WireGuard VPN fro
 Does NOT:  store keys (they stay in /etc/wireguard, root only), write as root itself
            (that is root_add.sh, called via sudo once per new VPN).
 Files:     wgconf.py (reads .conf) · profiles.py (the VPN list) · texts.py (screen texts) · root_add.sh
-           diagnose.py (the "why?" checks) · history.py (drop history)
+           diagnose.py (the "why?" checks) · history.py (drop history) · notify.py (desktop messages)
 Panels (number key = show/hide):  1 checks   2 devices & traffic   3 log   4 VPN list
 Keys: u connect home VPN · d disconnect · Enter/w selected VPN on/off · a add VPN · x remove from list
       t deep test (MTU, stalls) · h drop history · c re-run checks · n netcheck · p ping device · o no-sudo for home VPN · l log · m maximize · ? help · q quit
@@ -28,11 +28,11 @@ from textual.screen import ModalScreen
 from textual.widgets import Button, Checkbox, DataTable, DirectoryTree, Footer, Input, Label, Sparkline, Static
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-import diagnose, history, profiles, vault, wgconf               # noqa: E402  (files next to this one)
+import diagnose, history, notify, profiles, vault, wgconf       # noqa: E402  (files next to this one)
 from texts import T, L                                    # noqa: E402
 import texts as TX                                        # noqa: E402
 
-VERSION = "0.6.1"
+VERSION = "0.7.0"
 
 # ╔══════════════════════════════════════════════════════════════════╗
 # ║  CHANGE HERE – nothing else in this file  (env variable wins)    ║
@@ -150,17 +150,14 @@ def human(b: float, rate: bool = False) -> str:
 
 def iso_ago(t: str | None) -> str:
     if not t or t.startswith("0001"):
-        return "never"
+        return TX.NEVER
     try:
         d = int(time.time() - datetime.fromisoformat(t.replace("Z", "+00:00")).timestamp())
     except ValueError:
         return "?"
     if d < 0:
-        return "in " + iso_in(-d)
-    for n, u in ((86400, "d"), (3600, "h"), (60, "min")):
-        if d >= n:
-            return f"{d // n} {u} ago"
-    return f"{d} s ago"
+        return TX.IN.format(t=iso_in(-d))
+    return TX.AGO.format(t=iso_in(d))
 
 def iso_in(d: int) -> str:
     for n, u in ((86400, "d"), (3600, "h"), (60, "min")):
@@ -177,7 +174,7 @@ def tcp(host: str, port: int, timeout: float = TCP_TIMEOUT_S) -> bool:
 
 # ---------------------------------------------------------------- dialogs
 class Confirm(ModalScreen[bool]):
-    BINDINGS = [Binding("y", "yes", "yes"), Binding("n,escape", "no", "no")]
+    BINDINGS = [Binding("y", "yes", TX.KEY["yes"]), Binding("n,escape", "no", TX.KEY["no"])]
     def __init__(self, what: str, cmd: str = ""):
         super().__init__(); self.what, self.cmd = what, cmd
     def compose(self) -> ComposeResult:
@@ -186,15 +183,15 @@ class Confirm(ModalScreen[bool]):
             if self.cmd:
                 yield Static(Text("$ " + self.cmd, style="bold yellow"), id="cmd")
             with Horizontal(id="buttons"):
-                yield Button("Yes (y)", variant="success", id="yes")
-                yield Button("No (n)", variant="error", id="no")
+                yield Button(TX.YES_BTN, variant="success", id="yes")
+                yield Button(TX.NO_BTN, variant="error", id="no")
     def action_yes(self): self.dismiss(True)
     def action_no(self): self.dismiss(False)
     @on(Button.Pressed)
     def pressed(self, e): self.dismiss(e.button.id == "yes")
 
 class TextView(ModalScreen[None]):
-    BINDINGS = [Binding("escape,q", "close", "close")]
+    BINDINGS = [Binding("escape,q", "close", TX.KEY["close"])]
     def __init__(self, title: str, body):
         super().__init__(); self.t, self.body = title, body
     def compose(self) -> ComposeResult:
@@ -202,7 +199,7 @@ class TextView(ModalScreen[None]):
             v.border_title = self.t
             with VerticalScroll():
                 yield Static(self.body)
-            yield Label("[dim]↑↓ scroll · Esc = close[/]")
+            yield Label(f"[dim]{TX.VIEW_HINT}[/]")
     def action_close(self): self.dismiss(None)
 
 class ConfTree(DirectoryTree):
@@ -212,7 +209,7 @@ class ConfTree(DirectoryTree):
 
 class PickConf(ModalScreen[str | None]):
     """Step 1: pick a .conf file. Returns its path or None."""
-    BINDINGS = [Binding("escape", "close", "cancel"), Binding("backspace", "up", "folder up")]
+    BINDINGS = [Binding("escape", "close", TX.KEY["cancel"]), Binding("backspace", "up", TX.KEY["up"])]
     def __init__(self, start: str = PICK_START):
         super().__init__(); self.start = start
     def compose(self) -> ComposeResult:
@@ -230,7 +227,7 @@ class PickConf(ModalScreen[str | None]):
 
 class AddVpn(ModalScreen[dict | None]):
     """Step 2: show what the config does, ask names + checks. Returns the new profile + cleaned text, or None."""
-    BINDINGS = [Binding("escape", "close", "cancel")]
+    BINDINGS = [Binding("escape", "close", TX.KEY["cancel"])]
     def __init__(self, path: str, text: str, info: wgconf.ConfInfo):
         super().__init__(); self.path, self.text, self.info = path, text, info
     def compose(self) -> ComposeResult:
@@ -283,7 +280,7 @@ def targets_block(sugg: list[str], value: str):
             yield Button(TX.SUGGEST_BTN, id="suggest", variant="primary")
     else:
         yield Label(f"[dim]{TX.NO_SUGGEST}[/]")
-    yield Input(value=value, placeholder="Router=192.168.6.1, File server=192.168.6.10:445", id="checks")
+    yield Input(value=value, placeholder=TX.TARGETS_PLACEHOLDER, id="checks")
 
 def use_suggestions(screen, sugg: list[str]):
     inp = screen.query_one("#checks", Input)
@@ -292,7 +289,7 @@ def use_suggestions(screen, sugg: list[str]):
 
 class EditVpn(ModalScreen[dict | None]):
     """Edit a WireGuard VPN: name, full/split, DNS, MTU, targets. cur = wgconf.settings() of its config."""
-    BINDINGS = [Binding("escape", "close", "cancel")]
+    BINDINGS = [Binding("escape", "close", TX.KEY["cancel"])]
     def __init__(self, p: dict, cur: dict):
         super().__init__(); self.p, self.cur = p, cur
         self.sugg = wgconf.suggestions(wgconf.ConfInfo(True, dns=p.get("dns") or []))
@@ -337,7 +334,7 @@ class EditVpn(ModalScreen[dict | None]):
 
 class EditHome(ModalScreen[dict | None]):
     """Edit the home VPN (Tailscale) settings. Returns the new settings dict or None."""
-    BINDINGS = [Binding("escape", "close", "cancel")]
+    BINDINGS = [Binding("escape", "close", TX.KEY["cancel"])]
     def __init__(self, h: dict):
         super().__init__(); self.h = h
     def compose(self) -> ComposeResult:
@@ -364,13 +361,13 @@ class EditHome(ModalScreen[dict | None]):
               ([L("Login server must start with https://", "Anmeldeserver muss mit https:// beginnen")] if server and not server.startswith("https://") else [])
         if msg:
             self.query_one("#err", Label).update("[bold red]✗ " + "\n✗ ".join(msg) + "[/]"); return
-        self.dismiss({"name": self.query_one("#name", Input).value.strip() or "Home VPN", "login_server": server,
+        self.dismiss({"name": self.query_one("#name", Input).value.strip() or L("Home VPN", "Heim-VPN"), "login_server": server,
                       "up_flags": self.query_one("#flags", Input).value.strip(), "test_name": self.query_one("#test", Input).value.strip(),
                       "checks": good})
 
 class ExportDlg(ModalScreen[dict | None]):
     """Ask what to export, password, file name. Returns {'configs': bool, 'password', 'path'} or None."""
-    BINDINGS = [Binding("escape", "close", "cancel")]
+    BINDINGS = [Binding("escape", "close", TX.KEY["cancel"])]
     def compose(self) -> ComposeResult:
         default = os.path.expanduser(f"~/mazewalker-export-{time.strftime('%Y-%m-%d')}{vault.FILE_SUFFIX}")
         with VerticalScroll(id="viewer") as v:
@@ -418,7 +415,7 @@ class PickVault(PickConf):
         t.path = parent; self.query_one("#pick-path", Label).update(parent)
 
 class AskPassword(ModalScreen[str | None]):
-    BINDINGS = [Binding("escape", "close", "cancel")]
+    BINDINGS = [Binding("escape", "close", TX.KEY["cancel"])]
     def compose(self) -> ComposeResult:
         with Vertical(id="dialog"):
             yield Label(TX.IMP_PW); yield Input(password=True, id="pw")
@@ -475,12 +472,13 @@ class MazeWalker(App):
     #viewer { width: 90%; height: 90%; border: round $accent; background: $surface; padding: 0 1; }
     """
     BINDINGS = [
-        Binding("w", "toggle_sel", "on/off"),
-        Binding("a", "add", "add VPN"), Binding("e", "edit", "edit"), Binding("x", "remove", "remove"),
-        Binding("b", "export", "export"), Binding("i", "import", "import"),
-        Binding("c", "checks", "check now"), Binding("t", "deep", "deep test"), Binding("h", "history", "drops"),
-        Binding("n", "netcheck", "netcheck", show=False), Binding("p", "ping", "ping", show=False), Binding("o", "operator", "no-sudo", show=False),
-        Binding("l", "logs", "log", show=False), Binding("m", "maximize", "max"), Binding("question_mark", "help", "help"), Binding("q", "quit", "quit"),
+        Binding("w", "toggle_sel", TX.KEY["on"]),
+        Binding("a", "add", TX.KEY["add"]), Binding("e", "edit", TX.KEY["edit"]), Binding("x", "remove", TX.KEY["remove"]),
+        Binding("b", "export", TX.KEY["export"]), Binding("i", "import", TX.KEY["import"]),
+        Binding("c", "checks", TX.KEY["check"]), Binding("t", "deep", TX.KEY["deep"]), Binding("h", "history", TX.KEY["drops"]),
+        Binding("n", "netcheck", TX.KEY["netcheck"], show=False), Binding("p", "ping", TX.KEY["ping"], show=False),
+        Binding("o", "operator", TX.KEY["operator"], show=False), Binding("l", "logs", TX.KEY["log"], show=False),
+        Binding("m", "maximize", TX.KEY["max"]), Binding("question_mark", "help", TX.KEY["help"]), Binding("q", "quit", TX.KEY["quit"]),
     ]
 
     def __init__(self):
@@ -501,6 +499,8 @@ class MazeWalker(App):
         self.wg_check_bytes: dict[str, tuple] = {}   # interface → (rx, tx) at the last check (step "data both ways")
         self.deep: dict[str, list[tuple]] = {}       # interface → rows of the last deep test (t), until it goes off
         history.close_stale()
+        self.problems: dict = {}                     # connection → first problem / None (ok) / "off" at the last check (notify.py)
+        self.problem_since: dict[str, float] = {}    # connection → when its current problem was first seen
 
     def compose(self) -> ComposeResult:
         yield Static(id="header")
@@ -548,7 +548,7 @@ class MazeWalker(App):
         if ew < 66: cols.remove("connection")
         if tuple(cols) != self.cols:
             self.cols = tuple(cols)
-            t = self.query_one("#table", DataTable); t.clear(columns=True); t.add_columns(*cols)
+            t = self.query_one("#table", DataTable); t.clear(columns=True); t.add_columns(*[TX.COL.get(c, c) for c in cols])
             if self.st: self.render_peers()
 
     def sel_profile(self) -> dict | None:
@@ -617,7 +617,7 @@ class MazeWalker(App):
         if active.strip() == "active":
             add("ok", L("VPN service (tailscaled) running", "VPN-Dienst (tailscaled) läuft"), "", "")
         else:
-            add("fail", L("VPN service (tailscaled) not running", "VPN-Dienst (tailscaled) läuft nicht"), f"state: {active.strip() or '?'}", "sudo systemctl enable --now tailscaled")
+            add("fail", L("VPN service (tailscaled) not running", "VPN-Dienst (tailscaled) läuft nicht"), TX.SERVICE_STATE.format(s=active.strip() or '?'), "sudo systemctl enable --now tailscaled")
             return rows
         rc, out = run([TS, "status", "--json"], timeout=8)
         try:
@@ -630,7 +630,7 @@ class MazeWalker(App):
                 "Stopped": ("info", L("Switched off", "Ausgeschaltet"), L("Enter = switch on", "Enter = einschalten")),
                 "NeedsLogin": ("fail", L("Not logged in (or key expired)", "Nicht angemeldet (oder Schlüssel abgelaufen)"), TX.HOME_LOGIN_FIX),
                 "NeedsMachineAuth": ("fail", L("Waiting for approval on the server", "Wartet auf Freigabe am Server"), TX.HOME_APPROVE_FIX),
-                "Starting": ("info", L("Connecting …", "Verbinde …"), "")}.get(state, ("fail", f"VPN state: {state}", L("see the log below", "siehe Log unten")))
+                "Starting": ("info", L("Connecting …", "Verbinde …"), "")}.get(state, ("fail", TX.HOME_STATE.format(state=state), L("see the log below", "siehe Log unten")))
         add(expl[0], expl[1], "", expl[2])
         if state != "Running":
             return rows
@@ -733,11 +733,42 @@ class MazeWalker(App):
 
     def _set_steps(self, steps):
         self.steps = steps; self.checked_at = time.strftime("%H:%M:%S")
+        now = {k: diagnose.first_problem(r) for k, r in steps.items()}
         try:
-            history.record({k: (lambda f: f[:2] if f else None)(diagnose.first_problem(r)) for k, r in steps.items()})
+            history.record({k: f[:2] if f else None for k, f in now.items()})
         except OSError:
             pass                                      # history is a bonus – a read-only home must not stop the checks
+        self.tell_changes({k: (f if f or self.conn_on(k) else "off") for k, f in now.items()})
         self.render_detail(); self.render_header(); self.render_vpns()
+
+    def conn_on(self, key: str) -> bool:
+        """Switched on (or trying to be)? Off by the user = no news, even if it was broken before."""
+        if key == HOME:
+            return self.st.get("BackendState") not in ("Stopped", None)
+        return wg_up(key) or key in self.safety
+
+    def tell_changes(self, now: dict):
+        """Desktop message when a connection breaks or works again (notify.py). Falls back to the in-window message."""
+        broke, back = notify.changes(self.problems, now)
+        t = time.time()
+        for k, f in now.items():
+            if isinstance(f, tuple):
+                self.problem_since.setdefault(k, t)
+        for k in broke:
+            n, title, cause = now[k]
+            head, body = TX.NOTE_DROP.format(name=self.conn_name(k), step=n), title + (f"\n{TX.WHY_CAUSE}{cause}" if cause else "")
+            if not notify.desktop(head, body, urgent=True):
+                self.notify(body, title=head, severity="error", timeout=12)
+        for k in back:
+            dur = iso_in(int(t - self.problem_since.get(k, t)))
+            if notify.NOTIFY_BACK:
+                head, body = TX.NOTE_BACK.format(name=self.conn_name(k)), TX.NOTE_BACK_BODY.format(dur=dur)
+                if not notify.desktop(head, body):
+                    self.notify(body, title=head, timeout=8)
+        for k, f in now.items():
+            if not isinstance(f, tuple):
+                self.problem_since.pop(k, None)
+        self.problems = now
 
     def render_detail(self):
         rows = self.steps.get(self.sel or "", [])
@@ -796,7 +827,7 @@ class MazeWalker(App):
     def _set_log(self, lines, rc):
         s = Text()
         if rc != 0 and not lines:
-            s.append("Can't read the log (no permission?). Try: journalctl -u tailscaled", style="dim")
+            s.append(TX.LOG_NO_READ, style="dim")
         h = max(self.query_one("#log").size.height - 2, 3)
         for l in lines[-h:]:
             low = l.lower()
@@ -829,8 +860,8 @@ class MazeWalker(App):
         for p in peers:
             k = p.get("ID") or p.get("HostName"); rx, tx = self.rates.get(k, (0.0, 0.0))
             routes = [r for r in (p.get("PrimaryRoutes") or [])]
-            conn = Text("direct", style="green") if p.get("CurAddr") else Text(f"relay {p.get('Relay')}", style="yellow") if p.get("Relay") and p.get("Online") else Text("–", style="dim")
-            name = (p.get("HostName") or "?") + (" ⇄ home" if routes else "")
+            conn = Text(TX.DIRECT, style="green") if p.get("CurAddr") else Text(TX.RELAY.format(r=p.get('Relay')), style="yellow") if p.get("Relay") and p.get("Online") else Text("–", style="dim")
+            name = (p.get("HostName") or "?") + (TX.SHARES_HOME if routes else "")
             cells = {" ": Text("●", style="green") if p.get("Online") else Text("○", style="dim"), "device": name,
                      "user": users.get(str(p.get("UserID")), ""), "vpn ip": next((ip for ip in p.get("TailscaleIPs") or [] if "." in ip), "-"),
                      "connection": conn, "↓/s": Text(human(rx, True), style="green" if rx > 1024 else "dim"),
@@ -842,9 +873,9 @@ class MazeWalker(App):
     def render_graph(self):
         w = max(self.query_one("#traffic").size.width - 4, 10)
         rx, tx = list(self.rx)[-w:], list(self.tx)[-w:]
-        self.query_one("#lbl-rx", Label).update(Text.assemble(("↓ in  ", "bold green"), human(rx[-1], True), ("  peak ", "dim"), human(max(rx), True)))
+        self.query_one("#lbl-rx", Label).update(Text.assemble((TX.G_IN, "bold green"), human(rx[-1], True), (TX.G_PEAK, "dim"), human(max(rx), True)))
         self.query_one("#spark-rx", Sparkline).data = rx
-        self.query_one("#lbl-tx", Label).update(Text.assemble(("↑ out ", "bold yellow"), human(tx[-1], True), ("  peak ", "dim"), human(max(tx), True)))
+        self.query_one("#lbl-tx", Label).update(Text.assemble((TX.G_OUT, "bold yellow"), human(tx[-1], True), (TX.G_PEAK, "dim"), human(max(tx), True)))
         self.query_one("#spark-tx", Sparkline).data = tx
 
     def render_vpns(self):
@@ -897,18 +928,18 @@ class MazeWalker(App):
         while w is not None and not isinstance(w, Panel): w = w.parent
         self.screen.maximize(w or self.query_one("#detail"))
     def action_checks(self):
-        self.run_checks(); self.notify("Checking …", timeout=2)
+        self.run_checks(); self.notify(TX.CHECKING, timeout=2)
 
     async def ts_cmd(self, what: str, args: list[str]):
         if not await self.push_screen_wait(Confirm(what, " ".join(args))):
             return
         rc, out = run(args, timeout=60)
         if rc != 0 and ("access denied" in out.lower() or "permission" in out.lower()):
-            self.notify("Needs root. Press o once to allow your user to switch the VPN without sudo.", title="not allowed", severity="error", timeout=12)
+            self.notify(TX.NEEDS_ROOT, title=TX.NOT_ALLOWED, severity="error", timeout=12)
         elif "http" in out and ("register" in out or "login" in out.lower()):
             await self.push_screen_wait(TextView(L("Register this device", "Dieses Gerät anmelden"), f"{out}\n\n{TX.HOME_REGISTER}"))
         else:
-            self.notify(out or "done", title="done" if rc == 0 else f"FAILED ({rc})", severity="information" if rc == 0 else "error", timeout=8)
+            self.notify(out or TX.DONE, title=TX.DONE if rc == 0 else f"{TX.FAILED} ({rc})", severity="information" if rc == 0 else "error", timeout=8)
         self.poll(); self.run_checks()
 
     @work
@@ -918,12 +949,12 @@ class MazeWalker(App):
         await self.ts_cmd(L(f"Connect {h['name']}?", f"{h['name']} verbinden?"), args)
     @work
     async def action_down(self):
-        await self.ts_cmd("Disconnect the VPN? (home servers unreachable until you connect again)", [TS, "down"])
+        await self.ts_cmd(TX.HOME_DOWN_ASK, [TS, "down"])
 
     @work
     async def action_wg(self):
         if not wg_present():
-            self.notify("WireGuard isn't installed: sudo pacman -S wireguard-tools systemd-resolvconf", severity="error", timeout=10); return
+            self.notify(TX.WG_MISSING, severity="error", timeout=10); return
         p = self.sel_profile()
         if not p:
             return
@@ -941,17 +972,17 @@ class MazeWalker(App):
         rc, out = run(["sudo", "-n", *cmd], timeout=30)
         if rc != 0 and ("password" in out.lower() or "a terminal is required" in out.lower()):
             with self.suspend():                     # no sudo rule yet → ask for the password once, in the terminal
-                print(f"\n{'Stopping' if on else 'Starting'} {name} – sudo asks for your password:\n")
+                print("\n" + (TX.WG_SUDO_STOP if on else TX.WG_SUDO_START).format(name=name) + "\n")
                 rc = subprocess.run(["sudo", *cmd]).returncode
-            out = "done" if rc == 0 else "failed – see the messages above"
+            out = TX.DONE if rc == 0 else TX.FAILED_SEE_ABOVE
         if rc == 0:
             self.safety.pop(i, None)
-            self.notify(f"{name} {'off' if on else 'on'}.", timeout=5)
+            self.notify((TX.WG_NOW_OFF if on else TX.WG_NOW_ON).format(name=name), timeout=5)
             if not on:
                 self.safety_watch(p)
         else:
             tail = "\n".join(out.splitlines()[-4:])
-            self.notify(tail or "failed", title="FAILED", severity="error", timeout=12)
+            self.notify(tail or TX.FAILED_SHORT, title=TX.FAILED, severity="error", timeout=12)
         self.wg_prev.pop(i, None); self.poll(); self.run_checks()
 
     @work(thread=True)
@@ -979,7 +1010,7 @@ class MazeWalker(App):
     async def action_add(self):
         """Add a WireGuard VPN from a .conf file: pick → check → one sudo call (root_add.sh)."""
         if not wg_present():
-            self.notify("WireGuard isn't installed: sudo pacman -S wireguard-tools systemd-resolvconf", severity="error", timeout=10); return
+            self.notify(TX.WG_MISSING, severity="error", timeout=10); return
         path = await self.push_screen_wait(PickConf())
         if not path:
             return
@@ -1165,7 +1196,7 @@ class MazeWalker(App):
             if rc == 0:
                 self.safety_watch(self.sel_profile())
             else:
-                self.notify("\n".join(out.splitlines()[-4:]) or "failed", title="FAILED", severity="error", timeout=12)
+                self.notify("\n".join(out.splitlines()[-4:]) or TX.FAILED_SHORT, title=TX.FAILED, severity="error", timeout=12)
             self.poll(); self.run_checks()
 
     def root_write(self, iface: str, conf_text: str) -> int:
@@ -1218,77 +1249,40 @@ class MazeWalker(App):
     @work
     async def action_operator(self):
         user = os.environ.get("USER", "")
-        if await self.push_screen_wait(Confirm(f"Allow user '{user}' to connect/disconnect the VPN without sudo? (once, asks your password)",
+        if await self.push_screen_wait(Confirm(TX.OPERATOR_ASK.format(user=user),
                                                f"sudo {TS} set --operator={user}")):
             with self.suspend():
                 subprocess.run(["sudo", TS, "set", f"--operator={user}"])
-            self.notify("Done – u/d work without sudo now.", timeout=6)
+            self.notify(TX.OPERATOR_DONE, timeout=6)
 
     @work
     async def action_netcheck(self):
-        self.notify("Running netcheck (a few seconds) …", timeout=3)
+        self.notify(TX.NETCHECK_RUN, timeout=3)
         rc, out = run([TS, "netcheck"], timeout=40)
         body = Text()
         for l in out.splitlines():
             body.append(l + "\n", style="green" if "true" in l else "red" if "false" in l else "")
-        body.append("\nUDP true = direct connections possible (fast). UDP false = only relays (DERP) – slower.\n"
-                    "Nearest DERP = the relay used when devices can't talk directly. Latency = round trip in ms.", style="dim")
-        await self.push_screen_wait(TextView("netcheck – what this network allows", body))
+        body.append("\n" + TX.NETCHECK_HELP, style="dim")
+        await self.push_screen_wait(TextView(TX.NETCHECK_TITLE, body))
 
     @work
     async def action_ping(self):
         if not self.selected_ip:
-            self.notify("Select a device first (panel ²).", severity="warning"); return
-        self.notify(f"Pinging {self.selected_ip} through the VPN …", timeout=3)
+            self.notify(TX.PING_SELECT, severity="warning"); return
+        self.notify(TX.PING_RUN.format(ip=self.selected_ip), timeout=3)
         rc, out = run([TS, "ping", "-c", "4", self.selected_ip], timeout=30)
         body = Text(out + "\n\n", style="" if rc == 0 else "red")
-        body.append("'via DERP(xyz)' = through a relay · 'via 1.2.3.4:41641' = direct · pong = reachable", style="dim")
+        body.append(TX.PING_HELP, style="dim")
         await self.push_screen_wait(TextView(f"tailscale ping {self.selected_ip}", body))
 
     @work
     async def action_logs(self):
         rc, out = run(["journalctl", "-u", "tailscaled", "-n", "300", "--no-pager"])
-        await self.push_screen_wait(TextView("journalctl -u tailscaled", out or "(no log / no permission)"))
+        await self.push_screen_wait(TextView("journalctl -u tailscaled", out or TX.LOG_EMPTY))
 
     @work
     async def action_help(self):
-        await self.push_screen_wait(TextView(f"Help – MazeWalker {VERSION}", Text.from_markup(f"""[bold]How it is built[/]
-  LEFT   all your connections (home VPN + every WireGuard VPN) and the total traffic
-  RIGHT  only the connection you selected, as numbered steps in a fixed order.
-         [bold]The first ✗ is where the problem is.[/] Cyan lines = what to do.
-         Home VPN selected → its devices and log are shown too.
-
-[bold]Keys[/]   ↑↓ select · Enter on/off (or add, on the "+" row) · a add VPN · e edit · x remove from list
-       c check now · t deep test · h drop history · m maximize · ? help · q quit
-       home VPN: n netcheck · p ping device · l log · o no sudo
-
-[bold]WireGuard steps[/]
-  1 Server answers?        the server must answer within ~1 s. Full tunnel without answer for {SAFETY_WAIT_S} s
-                           → switched off again automatically, so your internet keeps working
-     └ why?               if the server never answers: does your router answer, does the internet work
-                           WITHOUT the VPN (then it's the VPN), does the server name resolve
-  2 Data both ways         data goes out but nothing comes back = server drops it (forwarding / NAT)
-  3 Internet through it?   (full tunnel) or which networks go through it (split tunnel)
-    Address clash          only shown when your local network (café, hotel) uses the VPN's range
-    DNS in the tunnel      the config's DNS servers answer? A dead one makes every page wait
-  + Your targets           optional. Name=address → ping · Name=address:port → connection
-
-[bold]Deep test[/] (t, ~30 s, VPN on): biggest packet that gets through (suggests an MTU) and the stall pattern
-  (fast replies mixed with seconds-long ones = same config on another device, one config per device).
-[bold]Drop history[/] (h): when a connection broke, for how long, at which step.
-
-[bold]Targets[/] = things BEHIND the VPN you want to reach (router, file server, intranet).
-  You don't need any – steps 1 and 2 work alone. Suggestions come from the config (its DNS server).
-
-[bold]Edit[/] (e)  WireGuard: name, full ↔ split tunnel, DNS, MTU, targets (old config kept as .bak).
-         Home VPN: login server (empty = tailscale.com, or your Headscale), 'up' options, a private test name, targets.
-
-[bold]Export / import[/]  b = export: VPN list + home settings + targets into one file; tick "configs" for a backup or
-  device swap (then a password is required – keys inside). i = import: adds what's new, never overwrites.
-  One config per device: a config moved to a second device makes both stall.
-
-[bold]Add a VPN[/] (a): pick the .conf → MazeWalker shows full/split, server and any ROOT commands
-  (removed by default) → short name → your password once. Config: /etc/wireguard/<short name>.conf, root only.""")))
+        await self.push_screen_wait(TextView(TX.HELP_TITLE.format(v=VERSION), Text.from_markup(TX.HELP.format(s=SAFETY_WAIT_S))))
 
 if __name__ == "__main__":
     MazeWalker().run()

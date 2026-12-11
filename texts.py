@@ -1,7 +1,8 @@
 """texts.py – screen texts for the VPN-profile parts of MazeWalker, English + German.
 
 Does:      L(en, de) picks the language; T[code] maps short error codes to plain text.
-Does NOT:  hold the older dashboard texts yet (still inside mazewalker.py, move later).
+Does NOT:  decide anything. Short labels written as L("…", "…") right in mazewalker.py are fine;
+           every NEW or longer text goes here. Since 0.7 no screen text is English-only.
 Change here: language choice (box below).
 """
 import os
@@ -264,3 +265,141 @@ HIST_LAST = L("Last drop: {start} · {dur} · step {step}", "Letzter Ausfall: {s
 HIST_NOW = L("still broken", "noch gestört")
 HIST_UNKNOWN = L("end unknown (MazeWalker was closed)", "Ende unbekannt (MazeWalker war zu)")
 HIST_HINT = L("h = drop history", "h = Ausfälle")
+
+# ── 0.7 – the older dashboard texts, now in both languages ──
+YES_BTN = L("Yes (y)", "Ja (y)")
+NO_BTN = L("No (n)", "Nein (n)")
+VIEW_HINT = L("↑↓ scroll · Esc = close", "↑↓ blättern · Esc = schließen")
+NEVER = L("never", "nie")
+AGO = L("{t} ago", "vor {t}")
+IN = L("in {t}", "in {t}")
+KEY = {"on": L("on/off", "an/aus"), "add": L("add VPN", "VPN dazu"), "edit": L("edit", "bearbeiten"), "remove": L("remove", "entfernen"),
+       "export": L("export", "Export"), "import": L("import", "Import"), "check": L("check now", "prüfen"), "deep": L("deep test", "Tiefentest"),
+       "drops": L("drops", "Ausfälle"), "netcheck": "netcheck", "ping": "ping", "operator": L("no sudo", "ohne sudo"), "log": "Log",
+       "max": L("max", "groß"), "help": L("help", "Hilfe"), "quit": L("quit", "beenden"), "yes": L("yes", "ja"), "no": L("no", "nein"),
+       "close": L("close", "schließen"), "cancel": L("cancel", "abbrechen"), "up": L("folder up", "Ordner hoch")}
+G_IN = L("↓ in  ", "↓ rein ")
+G_OUT = L("↑ out ", "↑ raus ")
+G_PEAK = L("  peak ", "  Spitze ")
+COL = {"device": L("device", "Gerät"), "user": L("user", "Benutzer"), "vpn ip": L("vpn ip", "VPN-IP"),
+       "connection": L("connection", "Verbindung"), "handshake": L("handshake", "Handshake")}
+DIRECT = L("direct", "direkt")
+RELAY = L("relay {r}", "Relay {r}")
+SHARES_HOME = L(" ⇄ home", " ⇄ Heim")
+HOME_STATE = L("VPN state: {state}", "VPN-Zustand: {state}")
+SERVICE_STATE = L("state: {s}", "Zustand: {s}")
+LOG_NO_READ = L("Can't read the log (no permission?). Try: journalctl -u tailscaled",
+                "Log nicht lesbar (keine Berechtigung?). Versuch: journalctl -u tailscaled")
+LOG_EMPTY = L("(no log / no permission)", "(kein Log / keine Berechtigung)")
+CHECKING = L("Checking …", "Prüfe …")
+DONE = L("done", "erledigt")
+FAILED = L("FAILED", "FEHLGESCHLAGEN")
+FAILED_SHORT = L("failed", "fehlgeschlagen")
+FAILED_SEE_ABOVE = L("failed – see the messages above", "fehlgeschlagen – siehe Meldungen oben")
+NOT_ALLOWED = L("not allowed", "nicht erlaubt")
+NEEDS_ROOT = L("Needs root. Press o once to allow your user to switch the VPN without sudo.",
+               "Braucht Root. Einmal o drücken, dann darf dein Benutzer das VPN ohne sudo schalten.")
+HOME_DOWN_ASK = L("Disconnect the VPN? (home servers unreachable until you connect again)",
+                  "VPN trennen? (Heim-Server sind dann nicht erreichbar, bis du wieder verbindest)")
+WG_MISSING = L("WireGuard isn't installed – install the package wireguard-tools (Arch: sudo pacman -S wireguard-tools systemd-resolvconf)",
+               "WireGuard ist nicht installiert – Paket wireguard-tools installieren (Arch: sudo pacman -S wireguard-tools systemd-resolvconf)")
+WG_SUDO_START = L("Starting {name} – sudo asks for your password:", "{name} wird eingeschaltet – sudo fragt nach deinem Passwort:")
+WG_SUDO_STOP = L("Stopping {name} – sudo asks for your password:", "{name} wird ausgeschaltet – sudo fragt nach deinem Passwort:")
+WG_NOW_ON = L("{name} on.", "{name} an.")
+WG_NOW_OFF = L("{name} off.", "{name} aus.")
+OPERATOR_ASK = L("Allow user '{user}' to connect/disconnect the VPN without sudo? (once, asks your password)",
+                 "Benutzer '{user}' darf das VPN ohne sudo verbinden/trennen? (einmal, fragt dein Passwort)")
+OPERATOR_DONE = L("Done – u/d work without sudo now.", "Erledigt – u/d gehen jetzt ohne sudo.")
+NETCHECK_RUN = L("Running netcheck (a few seconds) …", "netcheck läuft (ein paar Sekunden) …")
+NETCHECK_TITLE = L("netcheck – what this network allows", "netcheck – was dieses Netz erlaubt")
+NETCHECK_HELP = L("UDP true = direct connections possible (fast). UDP false = only relays (DERP) – slower.\n"
+                  "Nearest DERP = the relay used when devices can't talk directly. Latency = round trip in ms.",
+                  "UDP true = direkte Verbindungen möglich (schnell). UDP false = nur über Relays (DERP) – langsamer.\n"
+                  "Nearest DERP = das Relay, wenn Geräte nicht direkt reden können. Latency = Hin und zurück in ms.")
+PING_SELECT = L("Select a device first (panel ²).", "Erst ein Gerät wählen (Bereich ²).")
+PING_RUN = L("Pinging {ip} through the VPN …", "Ping an {ip} durch das VPN …")
+PING_HELP = L("'via DERP(xyz)' = through a relay · 'via 1.2.3.4:41641' = direct · pong = reachable",
+              "'via DERP(xyz)' = über ein Relay · 'via 1.2.3.4:41641' = direkt · pong = erreichbar")
+TARGETS_PLACEHOLDER = L("Router=192.168.6.1, File server=192.168.6.10:445", "Router=192.168.6.1, Dateiserver=192.168.6.10:445")
+HELP_TITLE = L("Help – MazeWalker {v}", "Hilfe – MazeWalker {v}")
+HELP = L("""[bold]How it is built[/]
+  LEFT   all your connections (home VPN + every WireGuard VPN) and the total traffic
+  RIGHT  only the connection you selected, as numbered steps in a fixed order.
+         [bold]The first ✗ is where the problem is.[/] Cyan lines = what to do.
+         Home VPN selected → its devices and log are shown too.
+
+[bold]Keys[/]   ↑↓ select · Enter on/off (or add, on the "+" row) · a add VPN · e edit · x remove from list
+       c check now · t deep test · h drop history · m maximize · ? help · q quit
+       home VPN: n netcheck · p ping device · l log · o no sudo
+
+[bold]WireGuard steps[/]
+  1 Server answers?        the server must answer within ~1 s. Full tunnel without answer for {s} s
+                           → switched off again automatically, so your internet keeps working
+     └ why?               if the server never answers: does your router answer, does the internet work
+                           WITHOUT the VPN (then it's the VPN), does the server name resolve
+  2 Data both ways         data goes out but nothing comes back = server drops it (forwarding / NAT)
+  3 Internet through it?   (full tunnel) or which networks go through it (split tunnel)
+    Address clash          only shown when your local network (café, hotel) uses the VPN's range
+    DNS in the tunnel      the config's DNS servers answer? A dead one makes every page wait
+  + Your targets           optional. Name=address → ping · Name=address:port → connection
+
+[bold]Deep test[/] (t, ~30 s, VPN on): biggest packet that gets through (suggests an MTU) and the stall pattern
+  (fast replies mixed with seconds-long ones = same config on another device, one config per device).
+[bold]Drop history[/] (h): when a connection broke, for how long, at which step.
+[bold]Notifications[/]: while MazeWalker is open, a desktop message tells you when a connection breaks and when it works again.
+
+[bold]Targets[/] = things BEHIND the VPN you want to reach (router, file server, intranet).
+  You don't need any – steps 1 and 2 work alone. Suggestions come from the config (its DNS server).
+
+[bold]Edit[/] (e)  WireGuard: name, full ↔ split tunnel, DNS, MTU, targets (old config kept as .bak).
+         Home VPN: login server (empty = tailscale.com, or your Headscale), 'up' options, a private test name, targets.
+
+[bold]Export / import[/]  b = export: VPN list + home settings + targets into one file; tick "configs" for a backup or
+  device swap (then a password is required – keys inside). i = import: adds what's new, never overwrites.
+  One config per device: a config moved to a second device makes both stall.
+
+[bold]Add a VPN[/] (a): pick the .conf → MazeWalker shows full/split, server and any ROOT commands
+  (removed by default) → short name → your password once. Config: /etc/wireguard/<short name>.conf, root only.""",
+"""[bold]Aufbau[/]
+  LINKS   alle Verbindungen (Heim-VPN + jedes WireGuard-VPN) und der gesamte Verkehr
+  RECHTS  nur die gewählte Verbindung, als nummerierte Schritte in fester Reihenfolge.
+          [bold]Das erste ✗ ist das Problem.[/] Türkise Zeilen = was zu tun ist.
+          Heim-VPN gewählt → seine Geräte und das Log werden auch gezeigt.
+
+[bold]Tasten[/]  ↑↓ wählen · Enter an/aus (oder hinzufügen, in der „+“-Zeile) · a VPN dazu · e bearbeiten · x aus der Liste
+        c jetzt prüfen · t Tiefentest · h Ausfälle · m groß · ? Hilfe · q beenden
+        Heim-VPN: n netcheck · p Gerät anpingen · l Log · o ohne sudo
+
+[bold]WireGuard-Schritte[/]
+  1 Server antwortet?       der Server muss in ~1 s antworten. Voller Tunnel ohne Antwort für {s} s
+                            → wird automatisch wieder ausgeschaltet, damit dein Internet weiter geht
+     └ warum?              antwortet der Server nie: antwortet dein Router, geht das Internet OHNE VPN
+                            (dann liegt es am VPN), wird der Servername gefunden
+  2 Daten in beide Richtungen  raus ja, zurück nichts = der Server verwirft sie (Weiterleitung / NAT)
+  3 Internet darüber?       (voller Tunnel) oder welche Netze darüber laufen (geteilter Tunnel)
+    Adresskonflikt          nur wenn dein lokales Netz (Café, Hotel) den Bereich des VPNs nutzt
+    DNS im Tunnel           antworten die DNS-Server der Konfiguration? Ein toter lässt jede Seite warten
+  + Deine Ziele             optional. Name=Adresse → Ping · Name=Adresse:Port → Verbindung
+
+[bold]Tiefentest[/] (t, ~30 s, VPN an): größte Paketgröße, die durchkommt (MTU-Vorschlag), und Hänger-Muster
+  (schnelle Antworten gemischt mit sekundenlangen = dieselbe Konfiguration auf einem anderen Gerät).
+[bold]Ausfälle[/] (h): wann eine Verbindung gestört war, wie lange, bei welchem Schritt.
+[bold]Meldungen[/]: solange MazeWalker offen ist, sagt eine Desktop-Meldung, wenn eine Verbindung ausfällt und wenn sie wieder geht.
+
+[bold]Ziele[/] = Dinge HINTER dem VPN, die du erreichen willst (Router, Dateiserver, Intranet).
+  Brauchst du nicht – Schritte 1 und 2 gehen allein. Vorschläge kommen aus der Konfiguration (ihr DNS-Server).
+
+[bold]Bearbeiten[/] (e)  WireGuard: Name, voller ↔ geteilter Tunnel, DNS, MTU, Ziele (alte Datei bleibt als .bak).
+         Heim-VPN: Anmeldeserver (leer = tailscale.com, oder dein Headscale), 'up'-Optionen, privater Testname, Ziele.
+
+[bold]Export / Import[/]  b = Export: VPN-Liste + Heim-Einstellungen + Ziele in eine Datei; Haken „Konfigurationen“ für Backup
+  oder Gerätetausch (dann Passwort Pflicht – Schlüssel drin). i = Import: fügt Neues hinzu, überschreibt nie.
+  Eine Konfiguration pro Gerät: auf einem zweiten Gerät hängen beide.
+
+[bold]VPN hinzufügen[/] (a): .conf wählen → MazeWalker zeigt voll/geteilt, Server und ROOT-Befehle
+  (standardmäßig entfernt) → Kurzname → einmal Passwort. Konfiguration: /etc/wireguard/<Kurzname>.conf, nur root.""")
+
+# ── 0.7 desktop notifications (notify.py) ──
+NOTE_DROP = L("{name}: problem at step {step}", "{name}: Problem bei Schritt {step}")
+NOTE_BACK = L("{name} works again", "{name} geht wieder")
+NOTE_BACK_BODY = L("was broken for {dur}", "war {dur} gestört")

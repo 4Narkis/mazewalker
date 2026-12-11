@@ -16,6 +16,9 @@
 - **t = Tiefentest** (VPN muss an sein, ~30 s): findet die größte Paketgröße (MTU-Vorschlag) und Hänger. Hänger = meist dieselbe Konfiguration auf zwei Geräten.
 - **h = Ausfälle:** Liste, wann es gestört war, wie lange und bei welchem Schritt.
 
+## Meldungen (ab 0.7)
+Solange MazeWalker offen ist, kommt eine Desktop-Meldung, wenn eine Verbindung **von selbst** ausfällt oder wieder geht. Was du selbst schaltest, meldet es nicht. Ausschalten: `MAZEWALKER_NOTIFY=0 mazewalker`.
+
 ## Bearbeiten (e)
 - **WireGuard-VPN:** Name, voller oder geteilter Tunnel (dann Netze eintragen, z. B. `192.168.6.0/24`), DNS, MTU, Ziele. Einmal Passwort zum Lesen, einmal zum Speichern. Die alte Datei bleibt als `.bak-…`.
 - **Heim-VPN:** Anmeldeserver (leer = tailscale.com, sonst z. B. dein Headscale), 'up'-Optionen, ein Name, den nur dein privates DNS kennt, Ziele.

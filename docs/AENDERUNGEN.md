@@ -1,5 +1,10 @@
 # Änderungen – MazeWalker
 
+## 0.7.0 – 11.12.2026 – Feinschliff, Teil 1
+- **Alles auf Deutsch und Englisch:** auch Hilfe, Tasten unten, Gerätetabelle, Heim-VPN-Werkzeuge (netcheck, Ping, Log), Meldungen beim Ein-/Ausschalten. Ein Test passt auf, dass kein Text nur in einer Sprache dazukommt.
+- **Desktop-Meldung**, solange MazeWalker offen ist: wenn eine Verbindung ausfällt („Company: Problem bei Schritt 1“ + Ursache) und wenn sie wieder geht („geht wieder – war 3 min gestört“). Keine Meldung für Dinge, die du selbst tust (ein-/ausschalten) und nicht beim Start. Braucht `notify-send` (Paket libnotify), sonst erscheint die Meldung im Fenster. Aus: `MAZEWALKER_NOTIFY=0`.
+- `install.sh`: letzte Zeile nennt den richtigen Befehl `mazewalker` (klein).
+
 ## 0.6.1 – 11.12.2026
 - `install.sh` legt einen **Starter-Eintrag** an (`~/.local/share/applications/mazewalker.desktop`): MazeWalker erscheint in Walker / im App-Menü und öffnet sich im Terminal. Nur den Eintrag neu schreiben: `bash install.sh --desktop`.
 
