@@ -23,7 +23,7 @@ Rules for anyone (person or AI) changing this tool: a "change here" block at the
 | `vault.py` | export/import file: pack/unpack (Argon2id + ChaCha20-Poly1305), import plan |
 | `root_edit.sh` | replace an existing config, old one kept as `.bak-<time>` |
 | `root_add.sh` | the only root writer: config → /etc/wireguard (600) + exact sudo rule. Never overwrites |
-| `install.sh` | venv, command, migration of the old single VPN, sudo rule per VPN |
+| `install.sh` | venv, command, launcher entry, migration of the old single VPN, sudo rule per VPN |
 | `tests/run.sh` | all tests, fakes only |
 
 ## Hard rules
@@ -50,3 +50,4 @@ Rules for anyone (person or AI) changing this tool: a "change here" block at the
 - 11.12.2026 – Address clash and other rows appear only when there is something to say (no "✓ no clash" clutter).
 - 11.12.2026 – Profiles store the server address (`endpoints`, not secret) so the name check works without root. Old profiles: e → Save once.
 - 11.12.2026 – Drop history as its own JSON file (with `_info`), written only on change, max 50 events per connection; safe to delete.
+- 11.12.2026 – Launcher entry via `install.sh` (freedesktop .desktop, `Terminal=true`), not distro-specific – works with Walker and any other launcher.

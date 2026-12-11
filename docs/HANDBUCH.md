@@ -1,7 +1,7 @@
 # MazeWalker – Handbuch
 
 ## Starten
-`mazewalker` tippen (oder über den App-Starter deines Desktops).
+`mazewalker` tippen, oder im App-Starter (Walker: Super + Leertaste) „MazeWalker“ suchen. Fehlt der Eintrag: `bash install.sh --desktop` im MazeWalker-Ordner.
 
 ## Aufbau
 - **Links:** alle Verbindungen. ↑↓ wählen, **Enter** = an/aus. Letzte Zeile „+ VPN hinzufügen“.

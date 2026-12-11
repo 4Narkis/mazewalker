@@ -8,6 +8,9 @@
 5. `root_add.sh`: refuses existing config/rule (exit 3), `visudo -c` the rule (exit 4), then installs both. Nothing is written before all checks pass.
 6. `profiles.add` → `~/.config/mazewalker/profiles.json` (previous version → `.bak`).
 
+## App-launcher entry (0.6.1)
+`install.sh` → `write_desktop`: `$DESKTOP_DIR/mazewalker.desktop` (freedesktop spec), `Terminal=true`, `Exec` = full path of `~/.local/bin/mazewalker` (launchers often lack `~/.local/bin` in PATH), icon = `assets/icon.svg` in the repo folder. `--desktop` writes only this. Tested in `tests/run.sh` with a throw-away HOME.
+
 ## Status without root
 - on/off: `/sys/class/net/<iface>` exists
 - speed: `/sys/class/net/<iface>/statistics/{rx,tx}_bytes`
@@ -27,6 +30,7 @@
 | home VPN server / checks | `mazewalker.py` block or env `VPN_LOGIN_SERVER`, `VPN_CHECKS` | `VPN_CHECKS="NAS=10.0.0.5:445"` |
 | VPN list location | `profiles.py` `PROFILES_FILE` or env `MAZEWALKER_PROFILES` | `/tmp/p.json` |
 | allowed short-name characters | `wgconf.py` `IFACE_PATTERN` **and** `root_add.sh` **and** `install.sh` (same regex 3×) | – |
+| launcher entry folder | `install.sh` `DESKTOP_DIR` | `"$HOME/.local/share/applications"` |
 | language | `texts.py` `LANGUAGE` or env `MAZEWALKER_LANG` | `de` |
 | DNS test timeout | `diagnose.py` `DNS_TIMEOUT_S` | `3.0` |
 | "out, nothing back" threshold | `diagnose.py` `DATA_MIN_TX_BYTES` | `8192` |

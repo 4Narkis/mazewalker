@@ -1,5 +1,8 @@
 # Änderungen – MazeWalker
 
+## 0.6.1 – 11.12.2026
+- `install.sh` legt einen **Starter-Eintrag** an (`~/.local/share/applications/mazewalker.desktop`): MazeWalker erscheint in Walker / im App-Menü und öffnet sich im Terminal. Nur den Eintrag neu schreiben: `bash install.sh --desktop`.
+
 ## 0.6.0 – 11.12.2026 – tiefere Diagnose
 - **„Warum?“-Zeilen** unter Schritt 1, wenn der Server nie antwortet: Router antwortet? · Internet **ohne** VPN geht? (wenn nicht: es liegt nicht am VPN) · Servername wird gefunden? Die Ursache steht unten neben „Problem bei Schritt …“.
 - **Daten in beide Richtungen:** neuer Schritt – „Daten gehen raus, nichts kommt zurück“ = Server verwirft deine Daten (Weiterleitung / NAT).

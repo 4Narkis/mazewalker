@@ -32,7 +32,7 @@ import diagnose, history, profiles, vault, wgconf               # noqa: E402  (f
 from texts import T, L                                    # noqa: E402
 import texts as TX                                        # noqa: E402
 
-VERSION = "0.6.0"
+VERSION = "0.6.1"
 
 # ╔══════════════════════════════════════════════════════════════════╗
 # ║  CHANGE HERE – nothing else in this file  (env variable wins)    ║

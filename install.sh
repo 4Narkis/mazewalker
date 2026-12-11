@@ -3,10 +3,11 @@
 #   bash install.sh                      install / update
 #   bash install.sh --import FILE        also import a NOT encrypted export file (VPN list + home settings, no keys)
 #   bash install.sh --check              exit 0 if installed, pointing at this folder, all sudo rules in place
+#   bash install.sh --desktop            only (re)write the app-launcher entry (Walker, GNOME, KDE …)
 # Python + Textual + cryptography go into ~/.local/share/mazewalker/venv (system Python untouched); command: ~/.local/bin/mazewalker.
 # The program files stay in this folder (linked), so 'git pull' updates them.
 # Asks your password for: tailscale operator (once), one exact sudo rule per WireGuard VPN in your list.
-# Undo: rm -r ~/.local/share/mazewalker ~/.local/bin/mazewalker   (your list: ~/.config/mazewalker, rules: /etc/sudoers.d/30-mazewalker-wg-$USER*)
+# Undo: rm -r ~/.local/share/mazewalker ~/.local/bin/mazewalker ~/.local/share/applications/mazewalker.desktop   (your list: ~/.config/mazewalker, rules: /etc/sudoers.d/30-mazewalker-wg-$USER*)
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 
@@ -16,6 +17,8 @@ here="$(cd "$(dirname "$0")" && pwd)"
 TEXTUAL_VERSION="8.2.8"                  # tested version (window toolkit)
 CRYPTOGRAPHY_VERSION="46.0.7"            # tested version (export encryption: Argon2id + ChaCha20-Poly1305)
 VENV="$HOME/.local/share/mazewalker/venv"
+# App-launcher entry (freedesktop standard – read by Walker, GNOME, KDE, rofi …). Example: "$HOME/.local/share/applications"
+DESKTOP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 # ════════════════════════════════════════════════════════════════════
 
 PY="$VENV/bin/python"
@@ -23,8 +26,28 @@ PROFILES="${MAZEWALKER_PROFILES:-$HOME/.config/mazewalker/profiles.json}"
 wg_allowed() { local o; o=$(sudo -k -n /usr/bin/wg show "$1" latest-handshakes 2>&1) && return 0; grep -qE "Unable to access interface|No such device" <<<"$o"; }
 list_ifaces() { [ -f "$PROFILES" ] && python3 -I -c "import json,sys; [print(p['interface']) for p in json.load(open(sys.argv[1])).get('profiles',[])]" "$PROFILES" || true; }
 
+write_desktop() {
+  # Terminal=true: the launcher opens your terminal (Walker/Omarchy: its configured one). Exec = full path,
+  # because launchers often don't have ~/.local/bin in their PATH.
+  mkdir -p "$DESKTOP_DIR"
+  cat > "$DESKTOP_DIR/mazewalker.desktop" <<D
+[Desktop Entry]
+Type=Application
+Name=MazeWalker
+GenericName=VPN dashboard
+Comment=VPN status and diagnosis – shows where the tunnel breaks
+Exec="$HOME/.local/bin/mazewalker"
+Icon=$here/assets/icon.svg
+Terminal=true
+Categories=Network;
+Keywords=vpn;wireguard;tailscale;headscale;network;
+D
+  echo "== app-launcher entry $DESKTOP_DIR/mazewalker.desktop"
+}
+
 import_file=""
 case "${1:-}" in
+  --desktop) write_desktop; exit 0 ;;
   --check)
     [ -x "$PY" ] && grep -qF "$here/mazewalker.py" ~/.local/bin/mazewalker 2>/dev/null && "$PY" -c "import textual, cryptography" 2>/dev/null || exit 1
     if command -v wg-quick >/dev/null; then for i in $(list_ifaces); do wg_allowed "$i" || exit 1; done; fi
@@ -46,6 +69,7 @@ cat > ~/.local/bin/mazewalker <<W
 exec "$PY" "$here/mazewalker.py" "\$@"
 W
 chmod 755 ~/.local/bin/mazewalker
+write_desktop
 
 if [ -n "$import_file" ]; then
   echo "== import $import_file (adds what's new, never overwrites)"

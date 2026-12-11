@@ -7,3 +7,11 @@ PY=python3; [ -x ~/.local/share/mazewalker/venv/bin/python ] && PY=~/.local/shar
 [ -n "${MAZEWALKER_TEST_PY:-}" ] && PY="$MAZEWALKER_TEST_PY"
 "$PY" -m unittest -v test_wgconf test_profiles test_vault test_diagnose test_history test_app
 bash -n ../install.sh ../root_add.sh ../root_edit.sh && echo "shell syntax OK"
+# launcher entry: written into a throw-away HOME, must name the command and open a terminal
+t="$(mktemp -d)"; HOME="$t" XDG_DATA_HOME="" bash ../install.sh --desktop >/dev/null
+grep -q '^Exec="'"$t"'/.local/bin/mazewalker"$' "$t/.local/share/applications/mazewalker.desktop" \
+  && grep -q '^Terminal=true$' "$t/.local/share/applications/mazewalker.desktop" \
+  || { echo "launcher entry WRONG"; exit 1; }
+if command -v desktop-file-validate >/dev/null; then desktop-file-validate "$t/.local/share/applications/mazewalker.desktop"; fi
+echo "launcher entry OK"
+rm -rf "$t"
