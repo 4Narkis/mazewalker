@@ -57,7 +57,7 @@ mazewalker
 
 `0.x` – young and moving. Tested automatically with fakes (`tests/run.sh`, also in CI) and by hand on Arch Linux. Bug reports with the output of the step view are very welcome.
 
-**Planned:** deeper diagnosis (DNS inside the tunnel, MTU probe, address clashes, "same key on another device" detection, drop history) · sync between your devices – every way optional (file, any Git remote, WebDAV/S3, own relay, device-to-device), unlocked by a word code · SSH host list ("needs VPN X") · a window version.
+**What's next:** see the [roadmap](ROADMAP.md) – deeper diagnosis, sync between your devices without an account, SSH, a window version.
 
 ## Related
 
