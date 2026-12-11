@@ -1,0 +1,43 @@
+# AGENTS.md – MazeWalker
+
+Rules for anyone (person or AI) changing this tool: a "change here" block at the top of each file, one job per file, texts in `texts.py` (EN + DE), one test per fix, docs + changelog with every change.
+
+## Glossary
+- **profile** = one WireGuard VPN in the list (`~/.config/mazewalker/profiles.json`), no secrets inside
+- **interface / short name** = `/etc/wireguard/<name>.conf`, max 15 chars, `[A-Za-z0-9_.-]`
+- **root commands / hooks** = `PreUp/PostUp/PreDown/PostDown` lines – wg-quick runs them as root
+- **home VPN** = Tailscale (tailscale.com or your own Headscale)
+- `L(en, de)` = pick text by language (`texts.py`)
+
+## Files – one job each
+| File | Job |
+|---|---|
+| `mazewalker.py` | the window (Textual): panels, keys, add/remove screens |
+| `wgconf.py` | read a .conf: hooks, full/split, name check. Never prints the key |
+| `profiles.py` | VPN list load/save/add/remove (+ `.bak`) |
+| `texts.py` | screen texts EN + DE (new parts; old dashboard texts still inline) |
+| `vault.py` | export/import file: pack/unpack (Argon2id + ChaCha20-Poly1305), import plan |
+| `root_edit.sh` | replace an existing config, old one kept as `.bak-<time>` |
+| `root_add.sh` | the only root writer: config → /etc/wireguard (600) + exact sudo rule. Never overwrites |
+| `install.sh` | venv, command, migration of the old single VPN, sudo rule per VPN |
+| `tests/run.sh` | all tests, fakes only |
+
+## Hard rules
+- **Never a sudoers wildcard** (`wg-quick up *`): a config's root commands would make every user command root. One exact rule per VPN.
+- Root commands in imported configs: always shown, removed by default (commented out, kept visible).
+- Never delete user data: removing from the list keeps `/etc/wireguard/<name>.conf` and the rule; the original .conf is never touched.
+- No secrets in git, logs, notifications or the profile list.
+- Nothing assumed per user: check targets are empty unless the user types them.
+
+## Decision log
+- 11.12.2026 – Name MazeWalker (sibling of Wirewalker). Config/venv/command moved from vpn-top; old list copied once, old export format still accepted.
+- 11.12.2026 – License AGPL-3.0: open source, changes to hosted versions must be published too. Dual licensing possible later → outside contributions only with a CLA.
+- 11.12.2026 – No personal values in this repo. Personal settings come in via `install.sh --import <file>`.
+- 11.12.2026 – Export: default without keys; keys only with a password + one-key-per-device warning. Import never overwrites. Crypto via pinned `cryptography` (stdlib has no Argon2id/AEAD) – same scheme a later sync will use.
+- 11.12.2026 – Editing a config: read via `sudo cat`, change in Python (`wgconf.apply_edits`, tested), write via `root_edit.sh` (keeps `.bak-<time>`). Removed lines are commented out, not deleted.
+- 11.12.2026 – Layout: connections list left, selected connection right as numbered steps (first ✗ = the problem). Home VPN is a row like the others.
+- 11.12.2026 – Safety switch-off: full tunnel without server answer for 20 s is switched off again (WireGuard retries every 5 s, answers in ~1 RTT). Split tunnels are only marked.
+- 11.12.2026 – Targets: no port = ping, port = TCP. Suggestions only from facts in the config (DNS servers), never guessed.
+- 11.12.2026 – Terminal UI (Textual) first; a window app may follow.
+- 11.12.2026 – Planned sync: all ways optional and swappable (off, file, any Git remote, WebDAV/S3, own relay, device-to-device).
+- 11.12.2026 – Profile list as JSON with `_info`, not TOML. Short names `[A-Za-z0-9_.-]` (wg-quick allows `=+`, sudoers would need escaping).

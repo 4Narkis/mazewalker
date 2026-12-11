@@ -1,0 +1,70 @@
+<p align="center"><img src="assets/logo.svg" alt="MazeWalker" width="100%"></p>
+
+**MazeWalker** is a terminal dashboard for your VPNs on Linux – WireGuard and Tailscale/Headscale in one window – that doesn't just show *connected / not connected*, but **walks the tunnel step by step and shows where it breaks**, with what to do about it.
+
+Most VPN apps give you an on/off switch. When something doesn't work you're on your own: is it the key, the server, the network, DNS, the target? MazeWalker answers that.
+
+<p align="center"><img src="assets/screenshot.png" alt="MazeWalker screenshot" width="100%"></p>
+
+## What it does
+
+- **All connections in one list** – any number of WireGuard VPNs plus your Tailscale (tailscale.com or your own Headscale). `Enter` = on/off.
+- **Numbered steps for the selected connection.** The first ✗ is the problem, the cyan line says what to do:
+  1. Does the server answer? (WireGuard handshake)
+  2. Internet through the VPN (full tunnel) / which networks go through it (split tunnel)
+  3. Your own targets behind the VPN – `Router=192.168.20.1` (ping) or `NAS=192.168.20.10:445` (connection)
+- **Safety switch-off.** A full tunnel whose server never answers kills your whole internet. If there's no answer within 20 s, MazeWalker switches it off again.
+- **Add a VPN without the terminal** – pick the `.conf` file, MazeWalker shows full/split tunnel, the server, and **any commands the config would run as root** (`PostUp` & co.) – removed by default. Most VPN tools never tell you about those.
+- **Edit without touching files** – full ↔ split tunnel, DNS, MTU, targets. The old config is kept as `.bak-<time>`.
+- **Export / import** – your list, settings and targets in one file. Optionally with the configs (private keys) – then encrypted with your password (Argon2id + ChaCha20-Poly1305). Import only adds, never overwrites.
+- English and German (follows your system language, or `MAZEWALKER_LANG=en|de`).
+
+## Install
+
+Needs: Linux with systemd, Python 3.11+, `sudo`, `wireguard-tools` (for WireGuard), `tailscale` (optional).
+
+```bash
+git clone https://github.com/4Narkis/mazewalker.git ~/mazewalker
+cd ~/mazewalker && bash tests/run.sh && bash install.sh
+mazewalker
+```
+
+`install.sh` puts Textual and cryptography into their own venv (`~/.local/share/mazewalker/venv` – your system Python stays untouched) and creates the command `~/.local/bin/mazewalker`. Update with `git pull`. Undo: see the top of `install.sh`.
+
+## Keys
+
+| Key | |
+|---|---|
+| `↑` `↓` | select a connection |
+| `Enter` / `w` | on / off (on the `+` row: add) |
+| `a` | add a WireGuard VPN from a `.conf` file |
+| `e` | edit the selected connection |
+| `x` | remove from the list (the config file stays) |
+| `b` / `i` | export / import |
+| `c` | check now |
+| `?` | help |
+
+## Security – how it handles root
+
+- MazeWalker itself runs as **your user**. Writing to `/etc/wireguard` happens only through two small scripts (`root_add.sh`, `root_edit.sh`) via `sudo`, with your password.
+- Switching a VPN on/off without a password uses **one exact sudo rule per VPN** – `wg-quick up <name>`, `wg-quick down <name>`, `wg show <name> latest-handshakes`. **Never a wildcard**: since configs can run commands as root, `wg-quick up *` would hand root to anyone with your user account.
+- Configs are stored root-only (`/etc/wireguard`, mode 600). Private keys are never shown or logged. The VPN list in `~/.config/mazewalker` contains no secrets.
+- **One config per device.** The same WireGuard key on two devices makes both stall. MazeWalker warns about it when you export with keys.
+
+## Status
+
+`0.x` – young and moving. Tested automatically with fakes (`tests/run.sh`, also in CI) and by hand on Arch Linux. Bug reports with the output of the step view are very welcome.
+
+**Planned:** deeper diagnosis (DNS inside the tunnel, MTU probe, address clashes, "same key on another device" detection, drop history) · sync between your devices – every way optional (file, any Git remote, WebDAV/S3, own relay, device-to-device), unlocked by a word code · SSH host list ("needs VPN X") · a window version.
+
+## Related
+
+[Wirewalker](https://github.com/4Narkis/wirewalker) – the sibling: see and scan what's on your wire.
+
+## License
+
+[AGPL-3.0](LICENSE). Free to use, study, change and share. If you run a changed version as a service for others, you must publish your changes too.
+
+## Support
+
+If MazeWalker saved you an evening of guessing: [buy me a coffee](https://buymeacoffee.com/laimless4e) ☕

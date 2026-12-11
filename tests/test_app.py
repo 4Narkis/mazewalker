@@ -1,0 +1,140 @@
+"""Headless smoke test of the window (Textual run_test). Fakes: no tailscale, no WireGuard, temp VPN list.
+Skipped when Textual isn't installed."""
+import asyncio, os, sys, tempfile, unittest
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, HERE)
+tmp = tempfile.mkdtemp()
+os.environ.update(MAZEWALKER_PROFILES=os.path.join(tmp, "p.json"), TS_BIN="no-tailscale-in-tests", VPN_CHECKS="", MAZEWALKER_LANG="en")
+try:
+    import textual  # noqa: F401
+except ImportError:
+    textual = None
+import profiles
+profiles.add({"name": "Office", "interface": "office", "type": "wireguard", "full_tunnel": True, "checks": []})
+
+@unittest.skipIf(textual is None, "Textual not installed")
+class T(unittest.TestCase):
+    def test_list_and_add_screen(self):
+        import mazewalker as vpn_top, wgconf
+        from textual.widgets import DataTable, Checkbox, Input, Label
+        from test_wgconf import FULL
+        async def go():
+            app = vpn_top.MazeWalker()
+            async with app.run_test(size=(140, 40)) as pilot:
+                await pilot.pause()
+                t = app.query_one("#vpn-table", DataTable)
+                self.assertEqual(t.row_count, 2)                                   # office + "add a VPN" row (no tailscale here)
+                self.assertEqual(app.sel, "office")
+                self.assertTrue(app.query_one("#peers").has_class("hidden"))      # home devices only for the home VPN
+                app.steps = {"office": vpn_top.MazeWalker.wg_steps(app, profiles.load()[0])}; app.render_detail()
+                self.assertIn("Switched off", str(app.query_one("#detail-body").render()))
+                scr = vpn_top.AddVpn("/x/My VPN.conf", FULL, wgconf.inspect(FULL))
+                app.push_screen(scr); await pilot.pause()
+                self.assertTrue(scr.query_one("#strip", Checkbox).value)          # root commands: remove by default
+                self.assertEqual(scr.query_one("#iface", Input).value, "My-VPN")
+                scr.query_one("#iface", Input).value = "office"                     # already in list → error, no dismiss
+                scr.save(); await pilot.pause()
+                self.assertIn("already", str(scr.query_one("#err", Label).render()))
+                results = []
+                scr.dismiss = results.append
+                scr.query_one("#iface", Input).value = "myvpn"
+                scr.query_one("#checks", Input).value = "NAS=10.0.0.5:445, broken"
+                scr.save(); await pilot.pause()
+                self.assertEqual(results, [])                                       # bad target → stays open with message
+                self.assertIn("broken", str(scr.query_one("#err", Label).render()))
+                scr.suggest()                                                       # FULL has DNS 10.9.0.1
+                self.assertEqual(scr.query_one("#checks", Input).value, "NAS=10.0.0.5:445, broken, DNS=10.9.0.1")
+                scr.query_one("#checks", Input).value = "NAS=10.0.0.5:445, gw=10.9.0.1"
+                scr.save()
+                r = results[0]
+                self.assertEqual(r["profile"]["interface"], "myvpn")
+                self.assertEqual(r["profile"]["checks"], ["NAS=10.0.0.5:445", "gw=10.9.0.1"])
+                self.assertEqual(r["profile"]["dns"], ["10.9.0.1"])
+                self.assertNotIn("\nPostUp", r["text"])
+        asyncio.run(go())
+
+    def test_safety_switch_off(self):
+        """Full tunnel, server never answers → wg-quick down after SAFETY_WAIT_S. Clock and commands faked."""
+        import mazewalker as vpn_top
+        from unittest import mock
+        calls, clock = [], [0.0]
+        fake_time = type("T", (), {"time": staticmethod(lambda: clock[0]), "sleep": staticmethod(lambda s: clock.__setitem__(0, clock[0] + s))})
+        with mock.patch.object(vpn_top, "time", fake_time), mock.patch.object(vpn_top, "wg_handshake_age", lambda i: -1), \
+             mock.patch.object(vpn_top, "wg_up", lambda i: True), \
+             mock.patch.object(vpn_top, "run", lambda a, timeout=0: (calls.append(a), (0, ""))[1]):
+            self._safety(vpn_top, calls)
+
+    def _safety(self, vpn_top, calls):
+        app = vpn_top.MazeWalker.__new__(vpn_top.MazeWalker)
+        app.safety = {}; app.call_from_thread = lambda f, *a, **k: None
+        p = {"name": "T", "interface": "t1", "full_tunnel": True}
+        vpn_top.MazeWalker.safety_watch.__wrapped__(app, p)
+        self.assertIn(["sudo", "-n", "wg-quick", "down", "t1"], calls)
+        self.assertIn("t1", app.safety)
+        self.assertTrue(any(c[0] == "ping" for c in calls))                         # it knocked first
+        calls.clear(); app.safety = {}
+        vpn_top.MazeWalker.safety_watch.__wrapped__(app, dict(p, full_tunnel=False))
+        self.assertNotIn(["sudo", "-n", "wg-quick", "down", "t1"], calls)           # split: internet unaffected, stays on
+
+    def test_shared_networks(self):
+        import mazewalker as vpn_top
+        t52 = "100.64.0.4 dev tailscale0\n10.1.1.0/24 dev tailscale0\nthrow 127.0.0.0/8\nfd7a:115c:a1e0::4 dev tailscale0\ndefault dev tailscale0\n"
+        self.assertEqual(vpn_top.shared_networks(t52), ["10.1.1.0/24", "default"])
+
+    def test_edit_screens(self):
+        import mazewalker as vpn_top, wgconf, profiles
+        from textual.widgets import Checkbox, Input, Label
+        from test_wgconf import FULL
+        async def go():
+            app = vpn_top.MazeWalker()
+            async with app.run_test(size=(140, 40)) as pilot:
+                scr = vpn_top.EditVpn({"name": "T", "interface": "t", "dns": ["10.9.0.1"], "checks": []}, wgconf.settings(FULL))
+                out = []; scr.dismiss = out.append
+                app.push_screen(scr); await pilot.pause()
+                self.assertTrue(scr.query_one("#full", Checkbox).value)
+                scr.query_one("#full", Checkbox).value = False                         # split without networks → error
+                scr.save(); await pilot.pause()
+                self.assertEqual(out, []); self.assertIn("at least one", str(scr.query_one("#err", Label).render()))
+                scr.query_one("#nets", Input).value = "192.168.6.0/24"
+                scr.query_one("#mtu", Input).value = "1280"
+                scr.save()
+                self.assertEqual(out[0]["allowed"], ["192.168.6.0/24"]); self.assertEqual(out[0]["mtu"], "1280")
+                app.pop_screen()
+                h = vpn_top.EditHome(profiles.HOME_DEFAULT); hout = []; h.dismiss = hout.append
+                app.push_screen(h); await pilot.pause()
+                h.query_one("#server", Input).value = "http://x"                       # must be https
+                h.save(); await pilot.pause(); self.assertEqual(hout, [])
+                h.query_one("#server", Input).value = "https://hs.example.org"
+                h.query_one("#checks", Input).value = "NAS=10.1.1.5"
+                h.save()
+                self.assertEqual(hout[0]["login_server"], "https://hs.example.org"); self.assertEqual(hout[0]["checks"], ["NAS=10.1.1.5"])
+        asyncio.run(go())
+
+    def test_export_dialog(self):
+        import mazewalker as vpn_top
+        from textual.widgets import Checkbox, Input, Label
+        async def go():
+            app = vpn_top.MazeWalker()
+            async with app.run_test(size=(140, 40)) as pilot:
+                d = vpn_top.ExportDlg(); out = []; d.dismiss = out.append
+                app.push_screen(d); await pilot.pause()
+                self.assertFalse(d.query_one("#keywarn").display)
+                d.query_one("#configs", Checkbox).value = True; await pilot.pause()
+                self.assertTrue(d.query_one("#keywarn").display)                    # key warning appears
+                d.save(); await pilot.pause()
+                self.assertEqual(out, []); self.assertIn("password is required", str(d.query_one("#err", Label).render()))
+                d.query_one("#pw", Input).value = "long enough pw"; d.query_one("#pw2", Input).value = "different pw!!"
+                d.save(); await pilot.pause(); self.assertEqual(out, [])
+                d.query_one("#pw2", Input).value = "long enough pw"; d.save()
+                self.assertTrue(out[0]["configs"]); self.assertEqual(out[0]["password"], "long enough pw")
+        asyncio.run(go())
+
+    def test_knock_target(self):
+        import mazewalker as vpn_top
+        self.assertEqual(vpn_top.knock_target({"full_tunnel": True}), "1.1.1.1")
+        self.assertEqual(vpn_top.knock_target({"checks": ["gw=192.168.6.1"]}), "192.168.6.1")
+        self.assertEqual(vpn_top.knock_target({"checks": ["nas=10.0.0.5:445"]}), "10.0.0.5")
+        self.assertEqual(vpn_top.knock_target({"networks": ["192.168.6.0/24"]}), "192.168.6.1")
+
+if __name__ == "__main__":
+    unittest.main()

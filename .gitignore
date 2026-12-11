@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+# export files can contain private keys – never commit them
+*.vpnx
+*.bak
+*.bak-*

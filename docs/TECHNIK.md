@@ -1,0 +1,50 @@
+# MazeWalker – technical notes
+
+## Flow: add a VPN
+1. `PickConf` (DirectoryTree, *.conf only) → path.
+2. `wgconf.inspect(text)` → ok / error code, hooks, full tunnel (AllowedIPs 0.0.0.0/0 or ::/0, unless `Table = off`), endpoints.
+3. `AddVpn` screen → profile dict + config text (hooks commented out if the box is ticked).
+4. `MazeWalker.root_add`: writes config + sudo rule to a private temp dir (0600, `$XDG_RUNTIME_DIR`), suspends the TUI, runs `sudo bash root_add.sh <iface> <conf> <rule>`, removes the temp dir.
+5. `root_add.sh`: refuses existing config/rule (exit 3), `visudo -c` the rule (exit 4), then installs both. Nothing is written before all checks pass.
+6. `profiles.add` → `~/.config/mazewalker/profiles.json` (previous version → `.bak`).
+
+## Status without root
+- on/off: `/sys/class/net/<iface>` exists
+- speed: `/sys/class/net/<iface>/statistics/{rx,tx}_bytes`
+- last server answer: `sudo -n wg show <iface> latest-handshakes` (allowed by the per-VPN rule)
+
+## Sudo rule per VPN
+`/etc/sudoers.d/30-mazewalker-wg-$USER-<iface>`: exactly `wg-quick up <iface>`, `wg-quick down <iface>`, `wg show <iface> latest-handshakes`. The pre-0.2.0 rule `30-mazewalker-wg-$USER` (company VPN) keeps working.
+
+## How to change X (for developers)
+| Value | File | Example |
+|---|---|---|
+| speed / check interval | `mazewalker.py` `LIVE_S`, `CHECK_S` | `CHECK_S = 60.0` |
+| safety wait / knock interval | `mazewalker.py` `SAFETY_WAIT_S`, `KNOCK_EVERY_S` | `30`, `5` |
+| internet test target | `mazewalker.py` `INTERNET_TEST` | `"9.9.9.9:443"` |
+| when an answer counts as old | `mazewalker.py` `HANDSHAKE_STALE_S` | `300` |
+| where the file picker starts | `mazewalker.py` `PICK_START` | `"/media/usb"` |
+| home VPN server / checks | `mazewalker.py` block or env `VPN_LOGIN_SERVER`, `VPN_CHECKS` | `VPN_CHECKS="NAS=10.0.0.5:445"` |
+| VPN list location | `profiles.py` `PROFILES_FILE` or env `MAZEWALKER_PROFILES` | `/tmp/p.json` |
+| allowed short-name characters | `wgconf.py` `IFACE_PATTERN` **and** `root_add.sh` **and** `install.sh` (same regex 3×) | – |
+| language | `texts.py` `LANGUAGE` or env `MAZEWALKER_LANG` | `de` |
+
+## Tests
+`bash tests/run.sh` – wgconf, profiles, headless window test (Textual `run_test`). Fakes only: no root, no network, no WireGuard.
+
+## 0.3.0 – steps and safety
+- `run_checks` → `self.steps[key]` per connection (`home` or interface); `render_detail` shows only `self.sel`.
+- `wg_steps`: 1 handshake · 2 internet via `INTERNET_TEST` (full) or networks (split) · 3+ targets (`reach`: ping without port, TCP with port). Targets are skipped ("–") until step 1 is OK.
+- `safety_watch` (thread, after switch-on): ping `knock_target` every `KNOCK_EVERY_S`, poll `wg show latest-handshakes`; full tunnel + no answer after `SAFETY_WAIT_S` → `sudo -n wg-quick down`, reason in `self.safety[iface]`.
+- Profiles added from 0.3.0 also store `networks` (AllowedIPs) and `dns` (for suggestions). Older profiles work without them.
+
+## 0.4.0 – edit + general home VPN
+- `profiles.json` now: `{"_info", "home": {...}, "profiles": [...]}`. `home` is written only once set (install.sh migration checks for the key). `save()` keeps the part it isn't given.
+- Edit WireGuard: `sudo cat` → `wgconf.settings` → `EditVpn` → `wgconf.check_edits` + `apply_edits` (AllowedIPs in the only [Peer], DNS/MTU in [Interface]; empty = line commented out) → `root_edit.sh`.
+- Home steps: service · state · key expiry (`KEY_WARN_DAYS`) · shared networks (`shared_networks`: table 52 minus 100.64.0.0/10 and fd7a:115c:a1e0::/48) · private name (`test_name`) · targets.
+
+## 0.5.0 – export/import file
+- Plain: `{"format":"MazeWalker-export","version":1,"encrypted":false,"created","home","profiles"}` – never with `configs`.
+- Encrypted: header `{format, version, encrypted, kdf{argon2id, memory_kib, iterations, lanes, salt}, cipher{chacha20-poly1305, nonce}}` + `data`. The header is the AEAD associated data, so weakening the KDF settings or swapping the nonce makes the file fail to open.
+- Import: `vault.plan()` → add only new interfaces, home only if none set, configs only for added VPNs → `root_add_many` (one sudo session) with hooks stripped.
+- `install.sh --import FILE` = same plan for plain files (e.g. a personal settings file kept in a private repo).
