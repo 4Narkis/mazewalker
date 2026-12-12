@@ -1,5 +1,12 @@
 # Änderungen – MazeWalker
 
+## 0.8.1 – 12.12.2026 – jedes Repo, jede Distribution
+- **Sync in jedem Repo:** MazeWalker legt den Tresor auf einen **eigenen Branch `mazewalker-sync`** – ohne gemeinsame Geschichte mit deinen Branches. Ein vorhandenes Repo (Dotfiles, dein „arch“-Repo) geht also: `main`, deine Dateien und deine Geschichte bleiben unberührt. Branch im Einrichten-Fenster änderbar. Ein Sync aus 0.8.0 behält seinen Branch.
+- Holt nur den neuesten Stand (schnell auch bei großen Repos). Geschützter Branch / Server-Regel → klare Meldung statt „gleichzeitig synchronisiert“.
+- **Andere Distributionen:** Installationshinweise passen zum System (pacman, dnf, rpm-ostree für Fedora Atomic/Bazzite, apt, zypper). sudo-Regeln nutzen den echten Pfad von `wg-quick`/`wg`.
+- **Neuer Check vor dem Einschalten:** setzt ein VPN einen DNS-Server und dein System hat kein `resolvconf`, sagt MazeWalker das vorher (mit Lösung) – sonst bricht `wg-quick` mittendrin ab (z. B. Debian ohne resolvconf).
+- Tests laufen jetzt auch in Arch, Fedora, Debian, Ubuntu und openSUSE (GitHub Actions).
+
 ## 0.8.0 – 12.12.2026 – Sync zwischen deinen Geräten
 - **s = Sync.** Erstes Gerät: Git-Adresse eines privaten Repos → „Sync starten“ → **24 Wörter** (aufschreiben!). Weitere Geräte: „Beitreten“ → gleiche Adresse → die Wörter. Die ersten 4 Buchstaben pro Wort reichen, Tippfehler danach sind egal, falsche Wörter werden erkannt.
 - **Was synchronisiert wird:** VPN-Liste (Name, Netze, DNS, Server, Ziele) und Heim-VPN-Einstellungen. **Nie Schlüssel/Konfigurationen** – eine Konfiguration pro Gerät.

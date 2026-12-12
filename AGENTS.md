@@ -24,6 +24,7 @@ Rules for anyone (person or AI) changing this tool: a "change here" block at the
 | `notify.py` | desktop messages: what changed between two check runs (pure) + `notify-send` |
 | `sync.py` | 24 words, keys, encrypted vault, merge per item, apply, `sync.json`, one round over any way |
 | `sync_git.py` | the Git sync way (cache clone, fetch, push, error mapping) |
+| `system.py` | facts about this Linux: real tool paths, package manager, install hints (no guessing of package names) |
 | `history.py` | drop history `~/.config/mazewalker/history.json` (open/close problem periods) |
 | `vault.py` | export/import file: pack/unpack (Argon2id + ChaCha20-Poly1305), import plan |
 | `root_edit.sh` | replace an existing config, old one kept as `.bak-<time>` |
@@ -63,3 +64,5 @@ Rules for anyone (person or AI) changing this tool: a "change here" block at the
 - 12.12.2026 – No keys/configs in sync (user pick): one config per device (same key on two devices = stalls, case 07.12.). Synced VPNs show "no config here".
 - 12.12.2026 – Sync never deletes a VPN that has a config on this device – only marks it; the user decides with x.
 - 12.12.2026 – Automatic sync never asks for anything (batch mode); a passphrase is only asked on manual s.
+- 12.12.2026 – 0.8.1: sync uses its own orphan branch `mazewalker-sync` (user wants to use existing repos like his "arch"/dotfiles repo) – never commits to the user's branches.
+- 12.12.2026 – Portability is a goal (user: "other people's setups differ, especially Fedora"): no distro-specific commands in texts – always via `system.py`; CI on 5 distros. NetworkManager backend = 0.9.

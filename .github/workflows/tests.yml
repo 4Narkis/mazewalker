@@ -1,8 +1,11 @@
 # Runs tests/run.sh on every push and pull request. Fakes only: no root, no network, no real VPN.
+# Job "python": 3 Python versions on Ubuntu. Job "distros": the same tests inside each distro's own container,
+# with that distro's Python and git, plus a dry install (venv + launcher entry) – catches "works on Arch only".
+# Not testable here: switching a real VPN (needs a kernel + root) – that stays a test on a real device.
 name: tests
 on: [push, pull_request]
 jobs:
-  tests:
+  python:
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -14,3 +17,30 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: pip install "textual==8.2.8" "cryptography==46.0.7"
       - run: MAZEWALKER_TEST_PY=python bash tests/run.sh
+
+  distros:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false            # one distro failing must not hide the others
+      matrix:
+        include:
+          - { name: arch,     image: "archlinux:latest",            setup: "pacman -Syu --noconfirm python git iproute2" }
+          - { name: fedora,   image: "fedora:latest",               setup: "dnf -y install python3 git iproute" }
+          - { name: debian,   image: "debian:stable",               setup: "apt-get update && apt-get install -y python3 python3-venv git iproute2" }
+          - { name: ubuntu,   image: "ubuntu:latest",               setup: "apt-get update && apt-get install -y python3 python3-venv git iproute2" }
+          - { name: opensuse, image: "opensuse/tumbleweed:latest",  setup: "zypper -n install python3 git iproute2 tar gzip" }
+    name: distro ${{ matrix.name }}
+    container: ${{ matrix.image }}
+    steps:
+      - run: ${{ matrix.setup }}
+      - uses: actions/checkout@v4
+      - name: venv + pinned libraries (same as install.sh)
+        run: |
+          python3 -m venv /tmp/venv
+          /tmp/venv/bin/pip install -q "textual==8.2.8" "cryptography==46.0.7"
+      - name: tests
+        run: MAZEWALKER_TEST_PY=/tmp/venv/bin/python bash tests/run.sh
+      - name: what this distro looks like to MazeWalker
+        run: |
+          echo "package manager: $(python3 -I system.py hint git)"
+          echo "wg-quick rule path: $(python3 -I system.py path wg-quick)"

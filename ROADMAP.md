@@ -30,10 +30,14 @@ When a step fails, MazeWalker checks *why*:
 Type a word code on the new device – your list, settings and targets appear. Encrypted on the device; storage only ever sees scrambled data. Pick any way, or several:
 - ✅ 24-word code + encrypted vault (0.8.0)
 - file (USB stick) – already works as export/import
-- ✅ any Git remote (Gitea, GitHub, …) (0.8.0)
+- ✅ any Git remote (Gitea, GitHub, …) (0.8.0) – own branch, works in existing repos (0.8.1)
 - WebDAV / Nextcloud / S3
 - your own small relay container
 - device to device, no storage at all
+
+## Next – NetworkManager (Fedora / Ubuntu desktops)
+Most desktop distros keep WireGuard (and OpenVPN) in NetworkManager, not in wg-quick. MazeWalker should show those
+connections too, switch them with `nmcli` and run the same diagnosis on them – the biggest step for non-Arch users.
 
 ## 0.9 – SSH
 Host list with "needs VPN X" (one click: VPN on → SSH opens) · SSH diagnosis (reachable → port → host key → login) · shows whether the server supports post-quantum key exchange · FIDO2 hardware keys

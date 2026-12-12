@@ -100,3 +100,11 @@
 **Local file.** `~/.config/mazewalker/sync.json`, mode 0600 from creation: way, remote, branch, entropy (hex), deleted, last_sync. The entropy is your 24 words – protect it like an SSH key. Tests export `MAZEWALKER_SYNC`/`MAZEWALKER_SYNC_CACHE` to temp paths so they never touch real sync.
 
 **Tested:** words (BIP39 vectors, lenient typing, errors), vault (tamper, wrong words), merge/apply cases, two devices + push race with a fake way, real git against a local bare repo, and the full window flow (start → words → join on a 2nd device). Not tested: a real Gitea/GitHub over SSH, passphrase prompt.
+
+## 0.8.1 – own sync branch, portability
+- **Own branch.** `sync_git.DEFAULT_BRANCH = "mazewalker-sync"`. When the branch doesn't exist on the remote, `fetch` wipes the cache (only if `.git/mazewalker-cache` marks it as ours) and starts again → the first commit has no parent, so the branch shares no history with main (test: `merge-base` fails, main hash unchanged, user's clone `pull --ff-only` is a no-op). `fetch --depth 1`. Branch is a field in `SyncSetup`, stored in `sync.json`; 0.8.0 setups keep `"branch": "main"`.
+- `classify` → `SYNC_PROTECTED` first (`PROTECTED_HINTS`: Gitea "protected branch", "pre-receive hook declined" …) – a retry can't fix those.
+- **system.py**: `tool_path` (PATH, then `SBIN_DIRS` – Debian users lack sbin in PATH), `rule_path` (sudo matches the real file; not found → `/usr/bin/<tool>`, rule never matches = safe), `manager()` (`/run/ostree-booted` + rpm-ostree → `rpm-ostree`, else pacman/dnf/apt/zypper), `install_hint(tool)` from `PACKAGES` (only names we're sure of; else `""` → generic text). CLI `python3 system.py path|hint <tool>` for install.sh.
+- **resolvconf check**: `resolvconf_rows(p)` – config has DNS and no `resolvconf` → ✗ row when off, and `action_wg` refuses to switch on (wg-quick would fail at `resolvconf -a` and delete the interface). Background: wg-quick only speaks resolvconf; Debian minimal has none, Ubuntu gets one from systemd-resolved, Arch needs systemd-resolvconf or openresolv.
+- **CI**: job `distros` runs `tests/run.sh` in archlinux, fedora, debian, ubuntu, opensuse/tumbleweed containers (`fail-fast: false`) + prints what `system.py` sees.
+- Known gap (→ 0.9): WireGuard connections managed by **NetworkManager** (Fedora/Ubuntu desktop default) are not shown or switched yet.

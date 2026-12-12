@@ -23,7 +23,7 @@ DESKTOP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 
 PY="$VENV/bin/python"
 PROFILES="${MAZEWALKER_PROFILES:-$HOME/.config/mazewalker/profiles.json}"
-wg_allowed() { local o; o=$(sudo -k -n /usr/bin/wg show "$1" latest-handshakes 2>&1) && return 0; grep -qE "Unable to access interface|No such device" <<<"$o"; }
+wg_allowed() { local o; o=$(sudo -k -n wg show "$1" latest-handshakes 2>&1) && return 0; grep -qE "Unable to access interface|No such device" <<<"$o"; }
 list_ifaces() { [ -f "$PROFILES" ] && python3 -I -c "import json,sys; [print(p['interface']) for p in json.load(open(sys.argv[1])).get('profiles',[])]" "$PROFILES" || true; }
 
 write_desktop() {
@@ -88,21 +88,23 @@ if command -v tailscale >/dev/null; then
   if [ "$current" = "$USER" ]; then echo "   already set"; else sudo tailscale set --operator="$USER" && echo "   done"; fi
 fi
 
-if command -v wg-quick >/dev/null; then
+if command -v wg-quick >/dev/null || [ -x /usr/sbin/wg-quick ]; then
+  WGQ="$("$PY" -I "$here/system.py" path wg-quick)"; WG="$("$PY" -I "$here/system.py" path wg)"   # real paths (sudo matches the file)
   for i in $(list_ifaces); do
     [[ "$i" =~ ^[A-Za-z0-9_.-]{1,15}$ ]] || { echo "== skipped '$i' – not a valid short name (edit $PROFILES)"; continue; }   # same rule as wgconf.py
     echo "== VPN '$i': switch on/off + see the status without a password (only these 3 commands)"
     if wg_allowed "$i"; then echo "   already set"; continue; fi
     rule="/etc/sudoers.d/30-mazewalker-wg-$USER-$i"
     tmp="$(mktemp)"
-    printf '# MazeWalker: %s may switch the WireGuard VPN %s and read its status – nothing else\n%s ALL=(root) NOPASSWD: /usr/bin/wg-quick up %s, /usr/bin/wg-quick down %s, /usr/bin/wg show %s latest-handshakes\n' \
-      "$USER" "$i" "$USER" "$i" "$i" "$i" > "$tmp"
+    printf '# MazeWalker: %s may switch the WireGuard VPN %s and read its status – nothing else\n%s ALL=(root) NOPASSWD: %s up %s, %s down %s, %s show %s latest-handshakes\n' \
+      "$USER" "$i" "$USER" "$WGQ" "$i" "$WGQ" "$i" "$WG" "$i" > "$tmp"
     if sudo visudo -cqf "$tmp"; then sudo install -m 0440 -o root -g root "$tmp" "$rule" && echo "   done ($rule)"
     else echo "   sudo rule failed the syntax check – nothing changed"; fi
     rm -f "$tmp"
   done
 else
-  echo "== WireGuard tools not found – WireGuard part stays off (Arch: sudo pacman -S wireguard-tools)"
+  hint="$("$PY" -I "$here/system.py" hint wg-quick)"
+  echo "== WireGuard tools not found – WireGuard part stays off (${hint:-install the package wireguard-tools})"
 fi
 echo "== check"
 "$PY" -c "import textual, cryptography; print('Textual', textual.__version__, '· cryptography', cryptography.__version__, 'OK')"

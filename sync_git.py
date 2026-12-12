@@ -1,5 +1,9 @@
 """sync_git.py – the "Git remote" sync way: the encrypted vault lives in any Git repo (Gitea, GitHub, …).
 
+Own branch (0.8.1): the vault sits alone on the branch "mazewalker-sync", whose history has nothing in
+common with your other branches. So an existing repo (dotfiles, an "arch" repo …) works: your main
+branch, your files and your history are never touched; `git pull` on main doesn't even see it.
+
 Does:      keep a private cache clone, fetch the vault file, commit + push a new one. Uses your system
            git and its login (SSH key / ssh-agent / credential helper) – MazeWalker stores no Git password.
 Does NOT:  merge (sync.py does that per item), see what's inside (the file is already encrypted),
@@ -9,7 +13,7 @@ What the Git host can see: that a file changed, when, and its size. Nothing else
 """
 from __future__ import annotations
 
-import os, subprocess
+import os, shutil, subprocess
 
 from sync import SyncError
 
@@ -18,7 +22,7 @@ from sync import SyncError
 # ╚══════════════════════════════════════════════════════════════════╝
 # Private working copy (ours, not user data – may be deleted any time, it's rebuilt from the remote).
 CACHE_DIR = "~/.local/share/mazewalker/sync-git"
-DEFAULT_BRANCH = "main"
+DEFAULT_BRANCH = "mazewalker-sync"   # 0.8.0 used "main" – a sync set up with 0.8.0 keeps its branch (sync.json)
 GIT_TIMEOUT_S = 60
 # Commits carry this name instead of yours (nothing personal in the sync repo's history).
 COMMIT_NAME, COMMIT_EMAIL = "MazeWalker", "sync@mazewalker.invalid"
@@ -28,12 +32,15 @@ AUTH_HINTS = ("permission denied", "authentication failed", "could not read user
 NET_HINTS = ("could not resolve host", "connection refused", "connection timed out", "network is unreachable",
              "no route to host", "operation timed out")
 NO_REPO_HINTS = ("repository not found", "does not appear to be a git repository", "not found")
+# Push refused for a reason a retry can't fix (Gitea: protected branch, pre-receive hook).
+PROTECTED_HINTS = ("protected branch", "is protected", "not allowed to push", "pre-receive hook declined", "hook declined")
+CACHE_MARK = "mazewalker-cache"      # file inside the cache's .git – only a folder with it may be wiped
 # ════════════════════════════════════════════════════════════════════
 
 
 def classify(out: str) -> str:
     low = out.lower()
-    for code, hints in (("SYNC_AUTH", AUTH_HINTS), ("SYNC_NET", NET_HINTS), ("SYNC_NO_REPO", NO_REPO_HINTS)):
+    for code, hints in (("SYNC_PROTECTED", PROTECTED_HINTS), ("SYNC_AUTH", AUTH_HINTS), ("SYNC_NET", NET_HINTS), ("SYNC_NO_REPO", NO_REPO_HINTS)):
         if any(h in low for h in hints):
             return code
     return "SYNC_GIT"
@@ -75,11 +82,19 @@ class GitWay:
             raise SyncError(classify(out), "\n".join(out.strip().splitlines()[-3:]))
         return out
 
+    def _fresh(self) -> None:
+        """Empty cache = the next commit has no parent → the sync branch shares nothing with your branches.
+        Only wipes a folder we made (marker file), never something else at that path."""
+        if os.path.exists(os.path.join(self.cache, ".git", CACHE_MARK)):
+            shutil.rmtree(self.cache)
+
     def _prepare(self) -> None:
         """Cache repo pointing at the remote (re-pointed if you changed the address)."""
         os.makedirs(self.cache, exist_ok=True)
         if not os.path.isdir(os.path.join(self.cache, ".git")):
             self._git("init", "-q")
+            if os.path.isdir(os.path.join(self.cache, ".git")):
+                open(os.path.join(self.cache, ".git", CACHE_MARK), "w").close()
         self._git("remote", "remove", "origin", ok_codes=(0, 2))
         self._git("remote", "add", "origin", self.remote)
         self._git("config", "user.name", COMMIT_NAME)
@@ -87,16 +102,17 @@ class GitWay:
 
     def _fetch_branch(self) -> bool:
         """True if the branch exists on the remote (an empty new repo has none)."""
-        out = self._git("ls-remote", "--heads", "origin", self.branch)
+        out = self._git("ls-remote", "--heads", "origin", f"refs/heads/{self.branch}")
         if not out.strip():
             return False
-        self._git("fetch", "-q", "origin", self.branch)
+        self._git("fetch", "-q", "--depth", "1", "origin", self.branch)   # only the newest state – big repos stay fast
         self._git("reset", "-q", "--hard", "FETCH_HEAD")
         return True
 
     def fetch(self, name: str) -> str | None:
         self._prepare()
         if not self._fetch_branch():
+            self._fresh(); self._prepare()         # branch not there yet → start it without any parent
             return None
         path = os.path.join(self.cache, name)
         if not os.path.exists(path):

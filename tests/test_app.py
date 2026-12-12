@@ -179,7 +179,8 @@ class T(unittest.TestCase):
                 await pilot.press("s"); await pilot.pause()
                 app.screen.query_one("#remote").value = remote
                 await pilot.click("#new")
-                self.assertTrue(await wait_for(pilot, lambda: isinstance(app.screen, M.WordsView)), "words screen never came")
+                self.assertTrue(await wait_for(pilot, lambda: isinstance(app.screen, M.WordsView) and bool(app.screen.query("#done"))),
+                                "words screen never came")                     # wait for the button, not just the screen
                 words.extend(app.screen.words); await pilot.click("#done")
                 self.assertTrue(app.sync_state); self.assertIn("⇅", app.sync_msg)
         async def laptop():
@@ -220,6 +221,18 @@ class T(unittest.TestCase):
             asyncio.run(pc_removes())
             asyncio.run(laptop_gets_removal())
         self.assertEqual(oct(os.stat(os.path.join(base, "lap-sync.json")).st_mode & 0o777), "0o600")
+
+    def test_resolvconf_check(self):
+        """0.8.1: config with DNS + no resolvconf on this system → ✗ before switching on, with the fix."""
+        import mazewalker as M
+        from unittest import mock
+        p = {"name": "Office", "interface": "office", "dns": ["10.9.0.1"]}
+        with mock.patch.object(M.system, "has_resolvconf", lambda: False), mock.patch.object(M.system, "install_hint", lambda t: ""):
+            r = M.resolvconf_rows(p)
+        self.assertEqual(r[0][0], "fail"); self.assertIn("resolvconf", r[0][1]); self.assertIn("openresolv", r[0][3])
+        with mock.patch.object(M.system, "has_resolvconf", lambda: True):
+            self.assertEqual(M.resolvconf_rows(p), [])
+        self.assertEqual(M.resolvconf_rows({"interface": "x", "dns": []}), [])
 
     def test_knock_target(self):
         import mazewalker as vpn_top

@@ -29,11 +29,11 @@ from textual.screen import ModalScreen
 from textual.widgets import Button, Checkbox, DataTable, DirectoryTree, Footer, Input, Label, Sparkline, Static, TextArea
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-import diagnose, history, notify, profiles, sync, sync_git, vault, wgconf   # noqa: E402  (files next to this one)
+import diagnose, history, notify, profiles, sync, sync_git, system, vault, wgconf   # noqa: E402  (files next to this one)
 from texts import T, L                                    # noqa: E402
 import texts as TX                                        # noqa: E402
 
-VERSION = "0.8.0"
+VERSION = "0.8.1"
 
 # ╔══════════════════════════════════════════════════════════════════╗
 # ║  CHANGE HERE – nothing else in this file  (env variable wins)    ║
@@ -132,8 +132,8 @@ def knock_target(p: dict) -> str:
 def sudo_rule_text(user: str, iface: str) -> str:
     """Exactly 3 commands for exactly this VPN – never a wildcard (configs can run root commands)."""
     return (f"# MazeWalker: {user} may switch the WireGuard VPN '{iface}' and read its status – nothing else\n"
-            f"{user} ALL=(root) NOPASSWD: /usr/bin/wg-quick up {iface}, /usr/bin/wg-quick down {iface}, "
-            f"/usr/bin/wg show {iface} latest-handshakes\n")
+            f"{user} ALL=(root) NOPASSWD: {system.rule_path('wg-quick')} up {iface}, {system.rule_path('wg-quick')} down {iface}, "
+            f"{system.rule_path('wg')} show {iface} latest-handshakes\n")
 
 def run(args: list[str], timeout: int = 15) -> tuple[int, str]:
     try:
@@ -401,8 +401,21 @@ class ExportDlg(ModalScreen[dict | None]):
             self.query_one("#err", Label).update(f"[bold red]✗ {T[err]}[/]"); return
         self.dismiss({"configs": cfg, "password": pw, "path": os.path.expanduser(self.query_one("#path", Input).value.strip())})
 
+def how(tool: str, pkg: str) -> str:
+    """Install hint for THIS system ('sudo dnf install git'), generic if the package manager is unknown."""
+    return system.install_hint(tool) or TX.HOW_GENERIC.format(pkg=pkg)
+
 def sync_error_text(e: "sync.SyncError") -> str:
-    return TX.SYNC_ERR.get(e.code, e.code).format(where=e.where or "?")
+    where = how("git", "git") if e.code == "SYNC_NO_GIT" else (e.where or "?")
+    return TX.SYNC_ERR.get(e.code, e.code).format(where=where)
+
+def resolvconf_rows(p: dict) -> list[tuple]:
+    """wg-quick needs `resolvconf` for a config with DNS=; without it 'up' fails and removes the interface again.
+    Differs per distro (Debian minimal: none · Arch: systemd-resolvconf · Fedora/Ubuntu: from systemd-resolved)."""
+    if not p.get("dns") or system.has_resolvconf():
+        return []
+    return [("fail", TX.RESOLVCONF_MISSING, ", ".join(p["dns"]),
+             TX.RESOLVCONF_FIX.format(how=system.install_hint("resolvconf") or TX.RESOLVCONF_GENERIC))]
 
 class SyncSetup(ModalScreen[dict | None]):
     """First time s: start a new sync or join one. Returns {'mode': 'new'|'join', 'remote', 'entropy'?} or None."""
@@ -412,6 +425,7 @@ class SyncSetup(ModalScreen[dict | None]):
             v.border_title = TX.SYNC_TITLE
             yield Label(TX.SYNC_INTRO)
             yield Label(TX.SYNC_REMOTE_LABEL); yield Input(placeholder=TX.SYNC_REMOTE_EXAMPLE, id="remote")
+            yield Label(TX.SYNC_BRANCH_LABEL); yield Input(value=sync_git.DEFAULT_BRANCH, id="branch")
             yield Label(TX.SYNC_WORDS_LABEL + "  " + L("(only for Join)", "(nur zum Beitreten)")); yield TextArea(id="words")
             yield Label("", id="err")
             with Horizontal(id="buttons"):
@@ -425,15 +439,16 @@ class SyncSetup(ModalScreen[dict | None]):
     @on(Button.Pressed, "#new, #join")
     def go(self, e):
         remote = self.query_one("#remote", Input).value.strip()
+        branch = self.query_one("#branch", Input).value.strip() or sync_git.DEFAULT_BRANCH
         if not remote:
             self.err(TX.SYNC_NEED_REMOTE); return
         if e.button.id == "new":
-            self.dismiss({"mode": "new", "remote": remote}); return
+            self.dismiss({"mode": "new", "remote": remote, "branch": branch}); return
         try:
             entropy = sync.from_words(self.query_one("#words", TextArea).text)
         except sync.SyncError as x:
             self.err(sync_error_text(x)); return
-        self.dismiss({"mode": "join", "remote": remote, "entropy": entropy})
+        self.dismiss({"mode": "join", "remote": remote, "branch": branch, "entropy": entropy})
 
 class WordsView(ModalScreen[None]):
     """The 24 words, numbered, in columns. Closed only with the button (or Esc after reading)."""
@@ -775,6 +790,7 @@ class MazeWalker(App):
                 why(diagnose.endpoint_rows(pr, p.get("endpoints")))
             else:
                 add("info", L("Switched off", "Ausgeschaltet"), "", L("Enter = switch on", "Enter = einschalten"))
+                rows.extend(resolvconf_rows(p))
             rows.extend(diagnose.clash_rows(pr, self.skip_devs(), p, on=False))
             return rows
         hs = wg_handshake_age(i); self.wg_hs[i] = hs
@@ -1047,7 +1063,7 @@ class MazeWalker(App):
     @work
     async def action_wg(self):
         if not wg_present():
-            self.notify(TX.WG_MISSING, severity="error", timeout=10); return
+            self.notify(TX.WG_MISSING.format(how=how("wg-quick", "wireguard-tools")), severity="error", timeout=10); return
         p = self.sel_profile()
         if not p:
             return
@@ -1055,6 +1071,8 @@ class MazeWalker(App):
             self.action_add(p); return
         i, name = p["interface"], p.get("name") or p["interface"]
         on = wg_up(i)
+        if not on and resolvconf_rows(p):              # would fail halfway – say why instead
+            r = resolvconf_rows(p)[0]; self.notify(r[3], title=r[1], severity="error", timeout=14); return
         other = next((o for o in self.profiles if o is not p and o.get("full_tunnel") and wg_up(o["interface"])), None)
         if not on and p.get("full_tunnel") and other:
             what = TX.SECOND_FULL.format(other=other.get("name") or other["interface"], name=name)
@@ -1106,7 +1124,7 @@ class MazeWalker(App):
         """Add a WireGuard VPN from a .conf file: pick → check → one sudo call (root_add.sh).
         preset = an entry that came by sync without a config: name, short name and targets are prefilled."""
         if not wg_present():
-            self.notify(TX.WG_MISSING, severity="error", timeout=10); return
+            self.notify(TX.WG_MISSING.format(how=how("wg-quick", "wireguard-tools")), severity="error", timeout=10); return
         path = await self.push_screen_wait(PickConf())
         if not path:
             return
@@ -1412,7 +1430,7 @@ class MazeWalker(App):
             if not res:
                 return
             entropy = res["entropy"] if res["mode"] == "join" else sync.new_entropy()
-            state = {"way": "git", "remote": res["remote"], "branch": sync_git.DEFAULT_BRANCH, "entropy": entropy.hex()}
+            state = {"way": "git", "remote": res["remote"], "branch": res["branch"], "entropy": entropy.hex()}
             rep, err = await self.sync_now(joining=res["mode"] == "join", state=state)
             if err:                                   # nothing saved: no half-set-up sync
                 self.after_sync(None, err, False); return
@@ -1422,7 +1440,7 @@ class MazeWalker(App):
                 await self.push_screen_wait(WordsView(sync.to_words(entropy)))
             return
         last = self.sync_state.get("last_sync")
-        info = TX.SYNC_MENU_INFO.format(remote=self.sync_state.get("remote", "?"),
+        info = TX.SYNC_MENU_INFO.format(remote=f'{self.sync_state.get("remote", "?")}  ({self.sync_state.get("branch", "main")})',
                                         last=time.strftime("%d.%m. %H:%M", time.localtime(last)) if last else "–")
         if self.sync_err:
             info += f"\n[red]{self.sync_err}[/]"

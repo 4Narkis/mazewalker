@@ -302,8 +302,14 @@ NEEDS_ROOT = L("Needs root. Press o once to allow your user to switch the VPN wi
                "Braucht Root. Einmal o drücken, dann darf dein Benutzer das VPN ohne sudo schalten.")
 HOME_DOWN_ASK = L("Disconnect the VPN? (home servers unreachable until you connect again)",
                   "VPN trennen? (Heim-Server sind dann nicht erreichbar, bis du wieder verbindest)")
-WG_MISSING = L("WireGuard isn't installed – install the package wireguard-tools (Arch: sudo pacman -S wireguard-tools systemd-resolvconf)",
-               "WireGuard ist nicht installiert – Paket wireguard-tools installieren (Arch: sudo pacman -S wireguard-tools systemd-resolvconf)")
+WG_MISSING = L("WireGuard isn't installed – {how}", "WireGuard ist nicht installiert – {how}")
+HOW_GENERIC = L("install the package {pkg} with your package manager", "Paket {pkg} mit deinem Paketmanager installieren")
+RESOLVCONF_MISSING = L("This VPN sets a DNS server, but your system has no 'resolvconf' – switching on would fail",
+                       "Dieses VPN setzt einen DNS-Server, aber dein System hat kein 'resolvconf' – Einschalten würde scheitern")
+RESOLVCONF_FIX = L("{how} – or e → empty the DNS field (then your normal DNS is used)",
+                   "{how} – oder e → DNS-Feld leeren (dann gilt dein normales DNS)")
+RESOLVCONF_GENERIC = L("install a resolvconf provider (openresolv, or your distro's systemd-resolved/resolvconf package)",
+                       "einen resolvconf-Anbieter installieren (openresolv, oder das systemd-resolved/resolvconf-Paket deiner Distribution)")
 WG_SUDO_START = L("Starting {name} – sudo asks for your password:", "{name} wird eingeschaltet – sudo fragt nach deinem Passwort:")
 WG_SUDO_STOP = L("Stopping {name} – sudo asks for your password:", "{name} wird ausgeschaltet – sudo fragt nach deinem Passwort:")
 WG_NOW_ON = L("{name} on.", "{name} an.")
@@ -360,7 +366,7 @@ HELP = L("""[bold]How it is built[/]
   One config per device: a config moved to a second device makes both stall.
 
 [bold]Sync[/] (s): your list, targets and home VPN settings on all your devices – never keys. Needs a private Git repo
-  (your Gitea, GitHub …). First device: Start → you get 24 words. Other devices: Join → same Git address → the words.
+  (your Gitea, GitHub …) – a new one or an existing one like your dotfiles: MazeWalker uses its own branch. First device: Start → you get 24 words. Other devices: Join → same Git address → the words.
   Then it syncs by itself (at start, every 5 min, after each change). A VPN that came by sync shows "no config here":
   Enter adds this device's own .conf. Removed on one device → gone on the others (only marked where a config exists).
 
@@ -403,7 +409,7 @@ HELP = L("""[bold]How it is built[/]
   Eine Konfiguration pro Gerät: auf einem zweiten Gerät hängen beide.
 
 [bold]Sync[/] (s): Liste, Ziele und Heim-VPN-Einstellungen auf allen Geräten – nie Schlüssel. Braucht ein privates Git-Repo
-  (dein Gitea, GitHub …). Erstes Gerät: Starten → du bekommst 24 Wörter. Andere Geräte: Beitreten → gleiche Git-Adresse → die Wörter.
+  (dein Gitea, GitHub …) – ein neues oder ein vorhandenes wie deine Dotfiles: MazeWalker nutzt einen eigenen Branch. Erstes Gerät: Starten → du bekommst 24 Wörter. Andere Geräte: Beitreten → gleiche Git-Adresse → die Wörter.
   Danach synchronisiert es von selbst (beim Start, alle 5 min, nach jeder Änderung). Ein VPN, das per Sync kam, zeigt
   „keine Konfig. hier“: Enter fügt die eigene .conf dieses Geräts hinzu. Auf einem Gerät entfernt → auf den anderen weg
   (nur markiert, wo eine Konfiguration liegt).
@@ -436,7 +442,9 @@ SYNC_ERR = {
     "SYNC_NO_REPO": L("Git repo not found – check the address (create an empty private repo first).",
                       "Git-Repo nicht gefunden – Adresse prüfen (vorher ein leeres privates Repo anlegen)."),
     "SYNC_GIT": L("Git error: {where}", "Git-Fehler: {where}"),
-    "SYNC_NO_GIT": L("git is not installed (Arch: sudo pacman -S git).", "git ist nicht installiert (Arch: sudo pacman -S git)."),
+    "SYNC_NO_GIT": L("git is not installed – {where}", "git ist nicht installiert – {where}"),
+    "SYNC_PROTECTED": L("The Git server refuses the push (protected branch or a server rule): {where}",
+                        "Der Git-Server lehnt das Hochladen ab (geschützter Branch oder Server-Regel): {where}"),
 }
 SYNC_TITLE = L("Sync between your devices", "Sync zwischen deinen Geräten")
 SYNC_INTRO = L("Syncs your VPN list, targets and home VPN settings – never keys (each device needs its own config).\n"
@@ -447,9 +455,11 @@ SYNC_INTRO = L("Syncs your VPN list, targets and home VPN settings – never key
                "Deine 24 Wörter sind der einzige Zugang.")
 SYNC_NEW = L("Start sync (first device – you get 24 new words)", "Sync starten (erstes Gerät – du bekommst 24 neue Wörter)")
 SYNC_JOIN = L("Join (I already have the 24 words)", "Beitreten (ich habe die 24 Wörter schon)")
-SYNC_REMOTE_LABEL = L("Git address of a private repo (an empty new one is best). Same address on every device.",
-                      "Git-Adresse eines privaten Repos (am besten ein leeres neues). Auf jedem Gerät dieselbe Adresse.")
-SYNC_REMOTE_EXAMPLE = "ssh://git@gitea.example.org:2222/you/mazewalker-sync.git"
+SYNC_REMOTE_LABEL = L("SSH address of a private Git repo – a new empty one or an existing one (e.g. your dotfiles). Same on every device.",
+                      "SSH-Adresse eines privaten Git-Repos – ein neues leeres oder ein vorhandenes (z. B. deine Dotfiles). Auf jedem Gerät gleich.")
+SYNC_REMOTE_EXAMPLE = "ssh://git@gitea.example.org:2222/you/dotfiles.git"
+SYNC_BRANCH_LABEL = L("Branch (MazeWalker's own – never touches your other branches; same on every device)",
+                      "Branch (MazeWalkers eigener – berührt deine anderen Branches nie; auf jedem Gerät gleich)")
 SYNC_WORDS_LABEL = L("Your 24 words (spaces between them – the first 4 letters per word are enough)",
                      "Deine 24 Wörter (Leerzeichen dazwischen – die ersten 4 Buchstaben pro Wort reichen)")
 SYNC_GO = L("Go", "Los")

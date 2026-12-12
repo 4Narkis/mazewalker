@@ -17,12 +17,13 @@
 - **h = Ausfälle:** Liste, wann es gestört war, wie lange und bei welchem Schritt.
 
 ## Sync zwischen Geräten (ab 0.8)
-1. Einmal ein **leeres privates Repo** anlegen (z. B. in deinem Gitea: `mazewalker-sync`).
+1. Ein **privates Repo** wählen: ein neues leeres oder ein vorhandenes (z. B. dein Dotfiles- oder „arch“-Repo). MazeWalker nutzt darin nur seinen eigenen Branch `mazewalker-sync` – `main` und deine Dateien bleiben unberührt. Die SSH-Adresse steht in Gitea auf der Repo-Seite (Knopf „SSH“), oder in deinem Klon: `git remote get-url origin`.
 2. Erstes Gerät: **s** → Git-Adresse eintragen → **Sync starten** → die **24 Wörter aufschreiben** (Papier oder Passwort-Manager).
 3. Jedes weitere Gerät: **s** → gleiche Adresse → Wörter eintippen (4 Buchstaben pro Wort reichen) → **Beitreten**.
 4. VPNs, die per Sync kommen, zeigen „keine Konfig. hier“: **Enter** → die .conf **für dieses Gerät** wählen. Schlüssel werden nie synchronisiert.
 - Danach läuft es von selbst. Kopfzeile `⇅ ! s` = Problem → **s** zeigt, was los ist.
 - SSH-Schlüssel mit Passwort: der automatische Sync fragt nie; **s → Jetzt synchronisieren** fragt im Terminal. Mit ssh-agent geht alles automatisch.
+- Fehlt dir `resolvconf` (VPN mit DNS-Server), zeigt MazeWalker das vor dem Einschalten – mit dem passenden Befehl für dein System.
 - Wörter weg = kein Zugang mehr zum Tresor (deine Geräte behalten ihre Liste). Wörter ansehen: s → „Meine 24 Wörter zeigen“.
 
 ## Meldungen (ab 0.7)
