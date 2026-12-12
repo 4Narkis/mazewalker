@@ -9,6 +9,8 @@ Rules for anyone (person or AI) changing this tool: a "change here" block at the
 - **home VPN** = Tailscale (tailscale.com or your own Headscale)
 - `L(en, de)` = pick text by language (`texts.py`)
 - **sub-row** = a "why?" line under a step (row tuple with 5th field `True`): no number, never counts as the problem
+- **way** = a place for the sync vault (`fetch`/`push`), e.g. `sync_git.GitWay`
+- **tombstone** = `{"t", "deleted": true}` item: a removal that travels to the other devices
 - **Probe** = `diagnose.Probe(run, ping, tcp, dns)` – the only way diagnose.py touches the system (tests hand in fakes)
 
 ## Files – one job each
@@ -20,6 +22,8 @@ Rules for anyone (person or AI) changing this tool: a "change here" block at the
 | `texts.py` | screen texts EN + DE (new parts; old dashboard texts still inline) |
 | `diagnose.py` | the "why?" checks (router, internet without VPN, server name, data, DNS, clash, MTU, stalls). Probe injected, no root |
 | `notify.py` | desktop messages: what changed between two check runs (pure) + `notify-send` |
+| `sync.py` | 24 words, keys, encrypted vault, merge per item, apply, `sync.json`, one round over any way |
+| `sync_git.py` | the Git sync way (cache clone, fetch, push, error mapping) |
 | `history.py` | drop history `~/.config/mazewalker/history.json` (open/close problem periods) |
 | `vault.py` | export/import file: pack/unpack (Argon2id + ChaCha20-Poly1305), import plan |
 | `root_edit.sh` | replace an existing config, old one kept as `.bak-<time>` |
@@ -54,3 +58,8 @@ Rules for anyone (person or AI) changing this tool: a "change here" block at the
 - 11.12.2026 – Launcher entry via `install.sh` (freedesktop .desktop, `Terminal=true`), not distro-specific – works with Walker and any other launcher.
 - 11.12.2026 – 0.7: every screen text in both languages; `tests/test_texts.py` enforces it. Inline `L()` allowed for short labels, longer texts in `texts.py`.
 - 11.12.2026 – Notifications only while MazeWalker is open (user picked the simple way; a background service may come later). Only changes the user didn't cause: not at start, not for switching on/off. Fallback = in-window message.
+- 12.12.2026 – 0.8 sync: first round = word code + any Git remote (user pick). WebDAV, relay, device-to-device later as extra "ways".
+- 12.12.2026 – 24 words (user pick: 256 bit, quantum margin). BIP39 English list; 4 letters per word are enough (dyslexia-friendly).
+- 12.12.2026 – No keys/configs in sync (user pick): one config per device (same key on two devices = stalls, case 07.12.). Synced VPNs show "no config here".
+- 12.12.2026 – Sync never deletes a VPN that has a config on this device – only marks it; the user decides with x.
+- 12.12.2026 – Automatic sync never asks for anything (batch mode); a passphrase is only asked on manual s.

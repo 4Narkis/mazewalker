@@ -8,13 +8,14 @@ Does NOT:  store keys (they stay in /etc/wireguard, root only), write as root it
            (that is root_add.sh, called via sudo once per new VPN).
 Files:     wgconf.py (reads .conf) · profiles.py (the VPN list) · texts.py (screen texts) · root_add.sh
            diagnose.py (the "why?" checks) · history.py (drop history) · notify.py (desktop messages)
+           sync.py (24 words, vault, merge) · sync_git.py (the Git way)
 Panels (number key = show/hide):  1 checks   2 devices & traffic   3 log   4 VPN list
 Keys: u connect home VPN · d disconnect · Enter/w selected VPN on/off · a add VPN · x remove from list
-      t deep test (MTU, stalls) · h drop history · c re-run checks · n netcheck · p ping device · o no-sudo for home VPN · l log · m maximize · ? help · q quit
+      t deep test (MTU, stalls) · h drop history · s sync · c re-run checks · n netcheck · p ping device · o no-sudo for home VPN · l log · m maximize · ? help · q quit
 """
 from __future__ import annotations
 
-import ipaddress, json, os, re, shutil, socket, subprocess, sys, tempfile, time
+import asyncio, ipaddress, json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time
 from collections import deque
 from datetime import datetime
 from pathlib import Path
@@ -25,14 +26,14 @@ from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Container, Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
-from textual.widgets import Button, Checkbox, DataTable, DirectoryTree, Footer, Input, Label, Sparkline, Static
+from textual.widgets import Button, Checkbox, DataTable, DirectoryTree, Footer, Input, Label, Sparkline, Static, TextArea
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-import diagnose, history, notify, profiles, vault, wgconf       # noqa: E402  (files next to this one)
+import diagnose, history, notify, profiles, sync, sync_git, vault, wgconf   # noqa: E402  (files next to this one)
 from texts import T, L                                    # noqa: E402
 import texts as TX                                        # noqa: E402
 
-VERSION = "0.7.0"
+VERSION = "0.8.0"
 
 # ╔══════════════════════════════════════════════════════════════════╗
 # ║  CHANGE HERE – nothing else in this file  (env variable wins)    ║
@@ -49,6 +50,7 @@ PING_TIMEOUT_S = 2      # per check target without a port (ping)
 # Safety switch-off: WireGuard knocks at the server every 5 s (protocol REKEY_TIMEOUT) and gets an
 # answer in ~1 round trip when it works. No answer after 20 s = 4 knocks ignored → full tunnel goes off again.
 SAFETY_WAIT_S = 20
+SYNC_EVERY_S = 300.0   # automatic sync (quiet, never asks for a passphrase) – plus at start and after every change
 KNOCK_EVERY_S = 5
 INTERNET_TEST = "1.1.1.1:443"   # "Internet through the VPN?" for full tunnels (host:port, TCP)
 PICK_START = os.path.expanduser("~/Downloads") if os.path.isdir(os.path.expanduser("~/Downloads")) else os.path.expanduser("~")
@@ -228,8 +230,8 @@ class PickConf(ModalScreen[str | None]):
 class AddVpn(ModalScreen[dict | None]):
     """Step 2: show what the config does, ask names + checks. Returns the new profile + cleaned text, or None."""
     BINDINGS = [Binding("escape", "close", TX.KEY["cancel"])]
-    def __init__(self, path: str, text: str, info: wgconf.ConfInfo):
-        super().__init__(); self.path, self.text, self.info = path, text, info
+    def __init__(self, path: str, text: str, info: wgconf.ConfInfo, preset: dict | None = None):
+        super().__init__(); self.path, self.text, self.info, self.preset = path, text, info, preset or {}
     def compose(self) -> ComposeResult:
         i = self.info
         with VerticalScroll(id="viewer") as v:
@@ -243,9 +245,10 @@ class AddVpn(ModalScreen[dict | None]):
             else:
                 yield Label(f"[green]{TX.HOOKS_NONE}[/]")
             stem = Path(self.path).name
-            yield Label(TX.NAME_LABEL); yield Input(value=stem[:-5] if stem.lower().endswith(".conf") else stem, id="name")
-            yield Label(TX.IFACE_LABEL); yield Input(value=wgconf.iface_from_filename(stem), id="iface", max_length=wgconf.IFACE_MAX_CHARS)
-            yield from targets_block(wgconf.suggestions(i), "")
+            pre = self.preset
+            yield Label(TX.NAME_LABEL); yield Input(value=pre.get("name") or (stem[:-5] if stem.lower().endswith(".conf") else stem), id="name")
+            yield Label(TX.IFACE_LABEL); yield Input(value=pre.get("interface") or wgconf.iface_from_filename(stem), id="iface", max_length=wgconf.IFACE_MAX_CHARS)
+            yield from targets_block(wgconf.suggestions(i), ", ".join(pre.get("checks") or []))
             yield Label("", id="err")
             with Horizontal(id="buttons"):
                 yield Button(TX.SAVE_BTN, variant="success", id="save")
@@ -258,7 +261,8 @@ class AddVpn(ModalScreen[dict | None]):
     @on(Button.Pressed, "#save")
     def save(self):
         iface = self.query_one("#iface", Input).value.strip()
-        err = wgconf.iface_error(iface) or ("PROFILE_EXISTS" if any(p["interface"] == iface for p in profiles.load()) else "")
+        taken = any(p["interface"] == iface and not profiles.needs_config(p) for p in profiles.load())   # synced entry without config = fill it
+        err = wgconf.iface_error(iface) or ("PROFILE_EXISTS" if taken else "")
         if err:
             self.query_one("#err", Label).update(f"[bold red]✗ {T[err]}[/]"); return
         good, bad = profiles.parse_checks(self.query_one("#checks", Input).value)
@@ -397,6 +401,81 @@ class ExportDlg(ModalScreen[dict | None]):
             self.query_one("#err", Label).update(f"[bold red]✗ {T[err]}[/]"); return
         self.dismiss({"configs": cfg, "password": pw, "path": os.path.expanduser(self.query_one("#path", Input).value.strip())})
 
+def sync_error_text(e: "sync.SyncError") -> str:
+    return TX.SYNC_ERR.get(e.code, e.code).format(where=e.where or "?")
+
+class SyncSetup(ModalScreen[dict | None]):
+    """First time s: start a new sync or join one. Returns {'mode': 'new'|'join', 'remote', 'entropy'?} or None."""
+    BINDINGS = [Binding("escape", "close", TX.KEY["cancel"])]
+    def compose(self) -> ComposeResult:
+        with VerticalScroll(id="viewer") as v:
+            v.border_title = TX.SYNC_TITLE
+            yield Label(TX.SYNC_INTRO)
+            yield Label(TX.SYNC_REMOTE_LABEL); yield Input(placeholder=TX.SYNC_REMOTE_EXAMPLE, id="remote")
+            yield Label(TX.SYNC_WORDS_LABEL + "  " + L("(only for Join)", "(nur zum Beitreten)")); yield TextArea(id="words")
+            yield Label("", id="err")
+            with Horizontal(id="buttons"):
+                yield Button(TX.SYNC_NEW, variant="success", id="new")
+                yield Button(TX.SYNC_JOIN, variant="primary", id="join")
+                yield Button(TX.CANCEL_BTN, variant="error", id="cancel")
+    def action_close(self): self.dismiss(None)
+    def err(self, msg: str): self.query_one("#err", Label).update(f"[bold red]✗ {msg}[/]")
+    @on(Button.Pressed, "#cancel")
+    def cancel(self): self.dismiss(None)
+    @on(Button.Pressed, "#new, #join")
+    def go(self, e):
+        remote = self.query_one("#remote", Input).value.strip()
+        if not remote:
+            self.err(TX.SYNC_NEED_REMOTE); return
+        if e.button.id == "new":
+            self.dismiss({"mode": "new", "remote": remote}); return
+        try:
+            entropy = sync.from_words(self.query_one("#words", TextArea).text)
+        except sync.SyncError as x:
+            self.err(sync_error_text(x)); return
+        self.dismiss({"mode": "join", "remote": remote, "entropy": entropy})
+
+class WordsView(ModalScreen[None]):
+    """The 24 words, numbered, in columns. Closed only with the button (or Esc after reading)."""
+    BINDINGS = [Binding("escape", "close", TX.KEY["close"])]
+    def __init__(self, words: list[str]):
+        super().__init__(); self.words = words
+    def compose(self) -> ComposeResult:
+        t = Text(); rows = (len(self.words) + 2) // 3
+        for r in range(rows):
+            for c in range(3):
+                n = c * rows + r
+                if n < len(self.words):
+                    t.append(f"{n + 1:>3}. ", style="dim"); t.append(f"{self.words[n]:<12}", style="bold")
+            t.append("\n")
+        with Vertical(id="dialog") as v:
+            v.border_title = TX.SYNC_WORDS_TITLE
+            yield Static(t)
+            yield Static(Text(TX.SYNC_WORDS_NOTE, style="yellow"))   # Static wraps long lines, Label cuts them
+            with Horizontal(id="buttons"):
+                yield Button(TX.SYNC_WORDS_DONE, variant="success", id="done")
+    def action_close(self): self.dismiss(None)
+    @on(Button.Pressed, "#done")
+    def done(self): self.dismiss(None)
+
+class SyncMenu(ModalScreen[str | None]):
+    """s when sync is set up: sync now (default) · show words · leave."""
+    BINDINGS = [Binding("escape", "close", TX.KEY["cancel"])]
+    def __init__(self, info: str):
+        super().__init__(); self.info = info
+    def compose(self) -> ComposeResult:
+        with Vertical(id="dialog") as v:
+            v.border_title = TX.SYNC_TITLE
+            yield Label(self.info)
+            with Horizontal(id="buttons"):
+                yield Button(TX.SYNC_MENU_NOW, variant="success", id="now")
+                yield Button(TX.SYNC_MENU_WORDS, variant="primary", id="words")
+                yield Button(TX.SYNC_MENU_LEAVE, variant="error", id="leave")
+    def on_mount(self): self.query_one("#now", Button).focus()
+    def action_close(self): self.dismiss(None)
+    @on(Button.Pressed)
+    def pressed(self, e): self.dismiss(e.button.id)
+
 class VaultTree(DirectoryTree):
     """Folders + export files only."""
     def filter_paths(self, paths):
@@ -475,7 +554,7 @@ class MazeWalker(App):
         Binding("w", "toggle_sel", TX.KEY["on"]),
         Binding("a", "add", TX.KEY["add"]), Binding("e", "edit", TX.KEY["edit"]), Binding("x", "remove", TX.KEY["remove"]),
         Binding("b", "export", TX.KEY["export"]), Binding("i", "import", TX.KEY["import"]),
-        Binding("c", "checks", TX.KEY["check"]), Binding("t", "deep", TX.KEY["deep"]), Binding("h", "history", TX.KEY["drops"]),
+        Binding("c", "checks", TX.KEY["check"]), Binding("t", "deep", TX.KEY["deep"]), Binding("h", "history", TX.KEY["drops"]), Binding("s", "sync", TX.KEY["sync"]),
         Binding("n", "netcheck", TX.KEY["netcheck"], show=False), Binding("p", "ping", TX.KEY["ping"], show=False),
         Binding("o", "operator", TX.KEY["operator"], show=False), Binding("l", "logs", TX.KEY["log"], show=False),
         Binding("m", "maximize", TX.KEY["max"]), Binding("question_mark", "help", TX.KEY["help"]), Binding("q", "quit", TX.KEY["quit"]),
@@ -501,6 +580,10 @@ class MazeWalker(App):
         history.close_stale()
         self.problems: dict = {}                     # connection → first problem / None (ok) / "off" at the last check (notify.py)
         self.problem_since: dict[str, float] = {}    # connection → when its current problem was first seen
+        self.sync_state: dict = sync.load_state()    # {} = sync not set up on this device
+        self.sync_msg = ""                           # header: "⇅ 14:02" or "⇅ !" (last error kept for the menu)
+        self.sync_err = ""
+        self.sync_lock = threading.Lock()            # automatic and manual sync never run at the same time
 
     def compose(self) -> ComposeResult:
         yield Static(id="header")
@@ -533,6 +616,8 @@ class MazeWalker(App):
         self.set_interval(LIVE_S, self.poll)
         self.set_interval(CHECK_S, self.run_checks)
         self.set_interval(10, self.read_log)
+        self.set_interval(SYNC_EVERY_S, self.sync_bg)
+        self.sync_bg()
         self.query_one("#vpn-table", DataTable).focus()
 
     def on_resize(self, e):
@@ -677,6 +762,10 @@ class MazeWalker(App):
         rows = []; add = lambda *r: rows.append(r)
         why = lambda rs: rows.extend((*r, True) for r in rs)      # sub-rows: no number
         i = p["interface"]; pr = self.probe()
+        if profiles.needs_config(p):                              # came by sync (0.8): nothing to check yet
+            return [("info", TX.NOCONF_ROW, TX.NOCONF_DETAIL, TX.NOCONF_FIX)]
+        if p.get("removed_elsewhere"):
+            add("warn", TX.REMOVED_ELSEWHERE, "", TX.REMOVED_ELSEWHERE_FIX)
         if not wg_up(i):
             self.wg_hs[i] = None; self.wg_check_bytes.pop(i, None); self.deep.pop(i, None)
             if i in self.safety:
@@ -811,6 +900,8 @@ class MazeWalker(App):
         if key == HOME:
             state = self.st.get("BackendState", "?")
             return {"Running": (L("connected", "verbunden"), "green"), "Stopped": (L("off", "aus"), "dim")}.get(state, (state, "yellow"))
+        if profiles.needs_config(self.sel_profile_of(key) or {}):
+            return TX.NOCONF_STATE, "dim"
         if not wg_up(key):
             return (L("off – safety", "aus – Sicherheit"), "bold red") if key in self.safety else (L("off", "aus"), "dim")
         hs = self.wg_hs.get(key)
@@ -844,6 +935,8 @@ class MazeWalker(App):
             sym = "●" if style == "green" else "✗" if "red" in style else "○" if style == "dim" else "●"
             h.append(f"{sym} {self.conn_name(k)}  ", style=style)
         h.append(f"  ↓ {human(self.rx[-1], True)}", style="green"); h.append(f"  ↑ {human(self.tx[-1], True)}", style="yellow")
+        if self.sync_msg:
+            h.append(f"   {self.sync_msg}", style="bold red" if "!" in self.sync_msg else "dim")
         h.append(f"   {time.strftime('%H:%M:%S')}", style="dim")
         self.query_one("#header", Static).update(h)
 
@@ -958,6 +1051,8 @@ class MazeWalker(App):
         p = self.sel_profile()
         if not p:
             return
+        if profiles.needs_config(p):
+            self.action_add(p); return
         i, name = p["interface"], p.get("name") or p["interface"]
         on = wg_up(i)
         other = next((o for o in self.profiles if o is not p and o.get("full_tunnel") and wg_up(o["interface"])), None)
@@ -1007,8 +1102,9 @@ class MazeWalker(App):
         self.call_from_thread(self.run_checks)
 
     @work
-    async def action_add(self):
-        """Add a WireGuard VPN from a .conf file: pick → check → one sudo call (root_add.sh)."""
+    async def action_add(self, preset: dict | None = None):
+        """Add a WireGuard VPN from a .conf file: pick → check → one sudo call (root_add.sh).
+        preset = an entry that came by sync without a config: name, short name and targets are prefilled."""
         if not wg_present():
             self.notify(TX.WG_MISSING, severity="error", timeout=10); return
         path = await self.push_screen_wait(PickConf())
@@ -1021,7 +1117,7 @@ class MazeWalker(App):
         info = wgconf.inspect(text)
         if not info.ok:
             self.notify(T[info.error], severity="error", timeout=10); return
-        res = await self.push_screen_wait(AddVpn(path, text, info))
+        res = await self.push_screen_wait(AddVpn(path, text, info, preset))
         if not res:
             return
         prof, user = res["profile"], os.environ.get("USER", "")
@@ -1030,7 +1126,7 @@ class MazeWalker(App):
             self.notify(T["ROOT_EXISTS" if rc == 3 else "ROOT_RULE" if rc == 4 else "ROOT_FAILED"], severity="error", timeout=12); return
         profiles.add(prof)
         self.profiles = profiles.load(); self.sel = prof["interface"]
-        self.render_vpns(); self.show_sel(); self.run_checks()
+        self.render_vpns(); self.show_sel(); self.run_checks(); self.sync_bg()
         await self.push_screen_wait(TextView(L("Added", "Hinzugefügt"), TX.ADDED))
 
     def root_add(self, iface: str, conf_text: str, rule_text: str) -> int:
@@ -1124,12 +1220,13 @@ class MazeWalker(App):
                 continue                                  # config failed to install → don't list a VPN that can't work
             if p["interface"] in ok_ifaces:
                 p["endpoints"] = wgconf.inspect(pl["configs"][p["interface"]]).endpoints
+            p["config_here"] = p["interface"] in ok_ifaces       # list only → shown as "no config here" (Enter adds it)
             if profiles.add(dict(p)) == "":
                 added += 1
         if pl["home"]:
             profiles.save_home({**profiles.HOME_DEFAULT, **pl["home"]})
         self.profiles = profiles.load(); self.home = profiles.load_home()
-        self.render_vpns(); self.show_sel(); self.run_checks()
+        self.render_vpns(); self.show_sel(); self.run_checks(); self.sync_bg()
         failed = [i for i in pl["configs"] if i not in ok_ifaces]
         self.notify(TX.IMP_DONE.format(n=added) + (("\n✗ " + ", ".join(failed)) if failed else ""), severity="error" if failed else "information", timeout=10)
 
@@ -1156,9 +1253,10 @@ class MazeWalker(App):
         if not p:
             return
         if await self.push_screen_wait(Confirm(TX.REMOVE_ASK.format(name=p.get("name") or p["interface"], iface=p["interface"]))):
+            sync.remember_delete(p["interface"])           # other devices learn it on the next sync (if set up)
             profiles.remove(p["interface"]); self.profiles = profiles.load()
             self.sel = HOME if self.has_home else (self.profiles[0]["interface"] if self.profiles else None)
-            self.render_vpns(); self.show_sel(); self.run_checks()
+            self.render_vpns(); self.show_sel(); self.run_checks(); self.sync_bg()
 
     @work
     async def action_edit(self):
@@ -1167,7 +1265,7 @@ class MazeWalker(App):
             new = await self.push_screen_wait(EditHome(self.home))
             if new is not None:
                 profiles.save_home(new); self.home = profiles.load_home()
-                self.notify(TX.HOME_RECONNECT, timeout=6); self.show_sel(); self.render_vpns(); self.run_checks()
+                self.notify(TX.HOME_RECONNECT, timeout=6); self.show_sel(); self.render_vpns(); self.run_checks(); self.sync_bg()
             return
         p = self.sel_profile()
         if not p:
@@ -1189,7 +1287,7 @@ class MazeWalker(App):
         info = wgconf.inspect(new_text)
         profiles.update(i, {"name": res["name"], "checks": res["checks"], "full_tunnel": info.full_tunnel,
                             "networks": info.allowed_ips, "dns": info.dns, "endpoints": info.endpoints})
-        self.profiles = profiles.load(); self.show_sel(); self.render_vpns(); self.run_checks()
+        self.profiles = profiles.load(); self.show_sel(); self.render_vpns(); self.run_checks(); self.sync_bg()
         if changed and wg_up(i) and await self.push_screen_wait(Confirm(TX.EDIT_RESTART.format(name=res["name"]))):
             run(["sudo", "-n", "wg-quick", "down", i], timeout=30)
             rc, out = run(["sudo", "-n", "wg-quick", "up", i], timeout=30)
@@ -1245,6 +1343,100 @@ class MazeWalker(App):
             body.append(f"   {dur}\n", style="bold red" if e.get("end") is None else "")
             body.append(f"   {L('step', 'Schritt')} {e.get('step')}: {e.get('title', '')}\n\n", style="dim")
         await self.push_screen_wait(TextView(TX.HIST_TITLE.format(name=self.conn_name(self.sel)), body))
+
+    # ------------------------------------------------------------ sync (0.8)
+    def sync_core(self, interactive: bool, joining: bool = False, state: dict | None = None) -> tuple[dict | None, "sync.SyncError | None"]:
+        """One sync round (any thread). Never touches the screen. Returns (report, error)."""
+        with self.sync_lock:
+            st = state if state is not None else (sync.load_state() if self.sync_state else {})   # file = truth (x writes removals there)
+            if not st:
+                return None, None
+            way = sync_git.GitWay(st["remote"], st.get("branch", sync_git.DEFAULT_BRANCH), interactive=interactive)
+            try:
+                rep = sync.sync_once(way, st, profiles.load(), profiles.load_home() if profiles.has_home() else None, joining,
+                                     save=lambda ps, h: profiles.save(ps, home=h))
+            except sync.SyncError as e:
+                return None, e
+            sync.save_state(st)
+            if state is None:
+                self.sync_state = st
+            return rep, None
+
+    @work(thread=True, exclusive=True, group="sync")
+    def sync_bg(self):
+        """Quiet sync: at start, every SYNC_EVERY_S and after each change. Never asks for a passphrase."""
+        if self.sync_state:
+            rep, err = self.sync_core(interactive=False)
+            self.call_from_thread(self.after_sync, rep, err, True)
+
+    def sync_report(self, rep: dict) -> str:
+        parts = [f(n=len(rep[k])) for k, f in (("added", TX.SYNC_ADDED.format), ("updated", TX.SYNC_UPDATED.format),
+                                                  ("removed", TX.SYNC_REMOVED.format), ("marked", TX.SYNC_MARKED.format)) if rep[k]]
+        if rep["home"]:
+            parts.append(TX.SYNC_HOME)
+        return TX.SYNC_DONE.format(what=" · ".join(parts)) if parts else TX.SYNC_NOTHING
+
+    def after_sync(self, rep: dict | None, err, quiet: bool):
+        """Back on screen: reload what sync changed, update header, tell the user (quiet = only news)."""
+        if err:
+            self.sync_msg, self.sync_err = "⇅ ! s", sync_error_text(err)
+            if not quiet:
+                self.notify(self.sync_err, title=TX.SYNC_FAILED, severity="error", timeout=12)
+        elif rep is not None:
+            self.sync_msg, self.sync_err = f"⇅ {time.strftime('%H:%M')}", ""
+            news = sync.changed_anything(rep)
+            if news:
+                self.profiles = profiles.load(); self.home = profiles.load_home()
+                if self.sel not in ([HOME] if self.has_home else []) + [p["interface"] for p in self.profiles]:
+                    self.sel = HOME if self.has_home else (self.profiles[0]["interface"] if self.profiles else None)
+                self.render_vpns(); self.show_sel(); self.run_checks()
+            if news or not quiet:
+                self.notify(self.sync_report(rep), timeout=8)
+        self.render_header()
+
+    async def sync_now(self, joining: bool = False, state: dict | None = None) -> tuple[dict | None, object]:
+        """s: try quietly first; if git needs your key passphrase, run again in the terminal so you can type it."""
+        self.notify(TX.SYNC_RUNNING, timeout=3)
+        rep, err = await asyncio.to_thread(self.sync_core, False, joining, state)
+        if err is not None and err.code == "SYNC_AUTH":
+            with self.suspend():
+                print("\n" + TX.SYNC_PASSPHRASE + "\n")
+                rep, err = self.sync_core(True, joining, state)
+        return rep, err
+
+    @work
+    async def action_sync(self):
+        """s: set up sync (first time) or the sync menu."""
+        if not self.sync_state:
+            res = await self.push_screen_wait(SyncSetup())
+            if not res:
+                return
+            entropy = res["entropy"] if res["mode"] == "join" else sync.new_entropy()
+            state = {"way": "git", "remote": res["remote"], "branch": sync_git.DEFAULT_BRANCH, "entropy": entropy.hex()}
+            rep, err = await self.sync_now(joining=res["mode"] == "join", state=state)
+            if err:                                   # nothing saved: no half-set-up sync
+                self.after_sync(None, err, False); return
+            self.sync_state = state
+            self.after_sync(rep, None, False)
+            if res["mode"] == "new":
+                await self.push_screen_wait(WordsView(sync.to_words(entropy)))
+            return
+        last = self.sync_state.get("last_sync")
+        info = TX.SYNC_MENU_INFO.format(remote=self.sync_state.get("remote", "?"),
+                                        last=time.strftime("%d.%m. %H:%M", time.localtime(last)) if last else "–")
+        if self.sync_err:
+            info += f"\n[red]{self.sync_err}[/]"
+        what = await self.push_screen_wait(SyncMenu(info))
+        if what == "now":
+            rep, err = await self.sync_now()
+            self.after_sync(rep, err, False)
+        elif what == "words" and await self.push_screen_wait(Confirm(TX.SYNC_SHOW_WORDS_ASK)):
+            await self.push_screen_wait(WordsView(sync.to_words(bytes.fromhex(self.sync_state["entropy"]))))
+        elif what == "leave" and await self.push_screen_wait(Confirm(TX.SYNC_LEAVE_ASK)):
+            path = sync._state_path()
+            os.replace(path, path + ".left")          # kept, not deleted (rename back = join again without typing)
+            self.sync_state, self.sync_msg, self.sync_err = {}, "", ""
+            self.render_header(); self.notify(TX.SYNC_LEFT, timeout=6)
 
     @work
     async def action_operator(self):

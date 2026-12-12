@@ -16,6 +16,15 @@
 - **t = Tiefentest** (VPN muss an sein, ~30 s): findet die größte Paketgröße (MTU-Vorschlag) und Hänger. Hänger = meist dieselbe Konfiguration auf zwei Geräten.
 - **h = Ausfälle:** Liste, wann es gestört war, wie lange und bei welchem Schritt.
 
+## Sync zwischen Geräten (ab 0.8)
+1. Einmal ein **leeres privates Repo** anlegen (z. B. in deinem Gitea: `mazewalker-sync`).
+2. Erstes Gerät: **s** → Git-Adresse eintragen → **Sync starten** → die **24 Wörter aufschreiben** (Papier oder Passwort-Manager).
+3. Jedes weitere Gerät: **s** → gleiche Adresse → Wörter eintippen (4 Buchstaben pro Wort reichen) → **Beitreten**.
+4. VPNs, die per Sync kommen, zeigen „keine Konfig. hier“: **Enter** → die .conf **für dieses Gerät** wählen. Schlüssel werden nie synchronisiert.
+- Danach läuft es von selbst. Kopfzeile `⇅ ! s` = Problem → **s** zeigt, was los ist.
+- SSH-Schlüssel mit Passwort: der automatische Sync fragt nie; **s → Jetzt synchronisieren** fragt im Terminal. Mit ssh-agent geht alles automatisch.
+- Wörter weg = kein Zugang mehr zum Tresor (deine Geräte behalten ihre Liste). Wörter ansehen: s → „Meine 24 Wörter zeigen“.
+
 ## Meldungen (ab 0.7)
 Solange MazeWalker offen ist, kommt eine Desktop-Meldung, wenn eine Verbindung **von selbst** ausfällt oder wieder geht. Was du selbst schaltest, meldet es nicht. Ausschalten: `MAZEWALKER_NOTIFY=0 mazewalker`.
 

@@ -1,5 +1,15 @@
 # Änderungen – MazeWalker
 
+## 0.8.0 – 12.12.2026 – Sync zwischen deinen Geräten
+- **s = Sync.** Erstes Gerät: Git-Adresse eines privaten Repos → „Sync starten“ → **24 Wörter** (aufschreiben!). Weitere Geräte: „Beitreten“ → gleiche Adresse → die Wörter. Die ersten 4 Buchstaben pro Wort reichen, Tippfehler danach sind egal, falsche Wörter werden erkannt.
+- **Was synchronisiert wird:** VPN-Liste (Name, Netze, DNS, Server, Ziele) und Heim-VPN-Einstellungen. **Nie Schlüssel/Konfigurationen** – eine Konfiguration pro Gerät.
+- Verschlüsselt auf dem Gerät (ChaCha20-Poly1305, 256 bit); das Git-Repo sieht nur unlesbare Daten, Zeit und Größe. Commits heißen „MazeWalker“, nicht du.
+- Automatisch: beim Start, alle 5 min, nach jeder Änderung – leise, fragt nie nach einem Passwort. Braucht dein SSH-Schlüssel ein Passwort: **s → Jetzt synchronisieren** fragt es im Terminal ab (oder ssh-agent nutzen). Kopfzeile zeigt `⇅ 14:02` oder `⇅ ! s` bei einem Problem.
+- Pro Eintrag gewinnt die neueste Änderung. Per Sync gekommene VPNs zeigen **„keine Konfig. hier“** – Enter fügt die eigene .conf hinzu (Name, Kurzname, Ziele schon ausgefüllt).
+- Auf einem Gerät entfernt (x) → auf den anderen weg; wo eine Konfiguration liegt, nur **markiert** („Auf einem anderen Gerät entfernt“ – du entscheidest).
+- Sync beenden: s → „Sync auf diesem Gerät beenden“ (Liste und Tresor bleiben).
+- Import ohne Konfigurationen: die VPNs zeigen jetzt ebenfalls „keine Konfig. hier“.
+
 ## 0.7.0 – 11.12.2026 – Feinschliff, Teil 1
 - **Alles auf Deutsch und Englisch:** auch Hilfe, Tasten unten, Gerätetabelle, Heim-VPN-Werkzeuge (netcheck, Ping, Log), Meldungen beim Ein-/Ausschalten. Ein Test passt auf, dass kein Text nur in einer Sprache dazukommt.
 - **Desktop-Meldung**, solange MazeWalker offen ist: wenn eine Verbindung ausfällt („Company: Problem bei Schritt 1“ + Ursache) und wenn sie wieder geht („geht wieder – war 3 min gestört“). Keine Meldung für Dinge, die du selbst tust (ein-/ausschalten) und nicht beim Start. Braucht `notify-send` (Paket libnotify), sonst erscheint die Meldung im Fenster. Aus: `MAZEWALKER_NOTIFY=0`.

@@ -4,7 +4,7 @@ import asyncio, os, sys, tempfile, unittest
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 tmp = tempfile.mkdtemp()
-os.environ.update(MAZEWALKER_PROFILES=os.path.join(tmp, "p.json"), MAZEWALKER_HISTORY=os.path.join(tmp, "h.json"), TS_BIN="no-tailscale-in-tests", VPN_CHECKS="", MAZEWALKER_LANG="en")
+os.environ.update(MAZEWALKER_PROFILES=os.path.join(tmp, "p.json"), MAZEWALKER_HISTORY=os.path.join(tmp, "h.json"), MAZEWALKER_SYNC=os.path.join(tmp, "sync.json"), MAZEWALKER_SYNC_CACHE=os.path.join(tmp, "sync-git"), TS_BIN="no-tailscale-in-tests", VPN_CHECKS="", MAZEWALKER_LANG="en")
 try:
     import textual  # noqa: F401
 except ImportError:
@@ -153,6 +153,73 @@ class T(unittest.TestCase):
                 self.assertIn("└", out)
                 self.assertEqual(history.load()["split1"][0]["step"], 1)
         asyncio.run(go())
+
+    def test_sync_two_devices_through_the_window(self):
+        """0.8 end to end: PC starts sync (gets 24 words), laptop joins with them → the VPN appears there
+        as 'no config here'. Real git against a local bare repo, separate files per device."""
+        import shutil, subprocess, mazewalker as M, profiles, sync
+        if not shutil.which("git"):
+            self.skipTest("git not installed")
+        base = tempfile.mkdtemp(); remote = os.path.join(base, "sync.git")
+        subprocess.run(["git", "init", "-q", "--bare", remote], check=True)
+        def device(name):
+            os.environ.update(MAZEWALKER_PROFILES=os.path.join(base, f"{name}.json"), MAZEWALKER_SYNC=os.path.join(base, f"{name}-sync.json"),
+                              MAZEWALKER_SYNC_CACHE=os.path.join(base, f"{name}-cache"), MAZEWALKER_HISTORY=os.path.join(base, f"{name}-h.json"))
+        async def wait_for(pilot, cond):
+            for _ in range(100):
+                await pilot.pause(0.05)
+                if cond():
+                    return True
+            return False
+        words = []
+        async def pc():
+            device("pc"); profiles.add({"name": "Office", "interface": "office", "type": "wireguard", "checks": ["NAS=10.0.0.5:445"]})
+            app = M.MazeWalker()
+            async with app.run_test(size=(140, 44)) as pilot:
+                await pilot.press("s"); await pilot.pause()
+                app.screen.query_one("#remote").value = remote
+                await pilot.click("#new")
+                self.assertTrue(await wait_for(pilot, lambda: isinstance(app.screen, M.WordsView)), "words screen never came")
+                words.extend(app.screen.words); await pilot.click("#done")
+                self.assertTrue(app.sync_state); self.assertIn("⇅", app.sync_msg)
+        async def laptop():
+            device("lap")
+            app = M.MazeWalker()
+            async with app.run_test(size=(140, 44)) as pilot:
+                await pilot.press("s"); await pilot.pause()
+                app.screen.query_one("#remote").value = remote
+                app.screen.query_one("#words").text = " ".join(w[:4] for w in words)     # 4 letters per word is enough
+                await pilot.click("#join")
+                self.assertTrue(await wait_for(pilot, lambda: bool(app.sync_state)), "join didn't finish")
+                await pilot.pause(0.2)
+                p = profiles.load()[0]
+                self.assertEqual((p["name"], p["config_here"], p["checks"]), ("Office", False, ["NAS=10.0.0.5:445"]))
+                self.assertEqual(app.conn_state("office")[0], "no config here")
+                self.assertEqual(app.wg_steps(p)[0][1], "No config on this device yet")
+        async def pc_removes():
+            """x on the PC must reach the laptop (the removal note lives in sync.json, not in the window's memory)."""
+            device("pc"); app = M.MazeWalker()
+            async with app.run_test(size=(140, 44)) as pilot:
+                await pilot.pause(0.3)
+                sync.remember_delete("office"); profiles.remove("office")
+                rep, err = app.sync_core(False)
+                self.assertIsNone(err); self.assertTrue(rep["pushed"])
+                self.assertEqual(sync.load_state().get("deleted"), {})
+        async def laptop_gets_removal():
+            device("lap"); app = M.MazeWalker()
+            async with app.run_test(size=(140, 44)) as pilot:
+                await pilot.pause(0.5)                                           # the automatic sync at start may get it first
+                rep, err = app.sync_core(False)
+                self.assertIsNone(err)
+                self.assertEqual(profiles.load(), [])                              # no config there → off the list
+                self.assertNotIn("office", [p["interface"] for p in app.profiles])
+        from unittest import mock
+        with mock.patch.dict(os.environ):                                        # device switches stay inside this test
+            asyncio.run(pc()); self.assertEqual(len(words), 24)
+            asyncio.run(laptop())
+            asyncio.run(pc_removes())
+            asyncio.run(laptop_gets_removal())
+        self.assertEqual(oct(os.stat(os.path.join(base, "lap-sync.json")).st_mode & 0o777), "0o600")
 
     def test_knock_target(self):
         import mazewalker as vpn_top

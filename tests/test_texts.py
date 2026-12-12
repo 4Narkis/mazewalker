@@ -8,7 +8,7 @@ DUMP = ("import sys, json; sys.path.insert(0, sys.argv[1]); import texts as t\n"
         "    elif k.isupper() and isinstance(v, dict): out.update({f'{k}[{x}]': y for x, y in v.items() if isinstance(y, str)})\n"
         "print(json.dumps(out))")
 # The same in both languages on purpose (command names, words German uses too, symbols).
-SAME = {"IN", "KEY[netcheck]", "KEY[ping]", "KEY[log]"}
+SAME = {"IN", "KEY[netcheck]", "KEY[ping]", "KEY[log]", "SYNC_REMOTE_EXAMPLE"}
 
 
 def dump(lang):

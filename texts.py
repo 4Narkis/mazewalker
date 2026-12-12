@@ -277,7 +277,8 @@ KEY = {"on": L("on/off", "an/aus"), "add": L("add VPN", "VPN dazu"), "edit": L("
        "export": L("export", "Export"), "import": L("import", "Import"), "check": L("check now", "prüfen"), "deep": L("deep test", "Tiefentest"),
        "drops": L("drops", "Ausfälle"), "netcheck": "netcheck", "ping": "ping", "operator": L("no sudo", "ohne sudo"), "log": "Log",
        "max": L("max", "groß"), "help": L("help", "Hilfe"), "quit": L("quit", "beenden"), "yes": L("yes", "ja"), "no": L("no", "nein"),
-       "close": L("close", "schließen"), "cancel": L("cancel", "abbrechen"), "up": L("folder up", "Ordner hoch")}
+       "close": L("close", "schließen"), "cancel": L("cancel", "abbrechen"), "up": L("folder up", "Ordner hoch"),
+       "sync": L("sync", "Sync")}
 G_IN = L("↓ in  ", "↓ rein ")
 G_OUT = L("↑ out ", "↑ raus ")
 G_PEAK = L("  peak ", "  Spitze ")
@@ -329,7 +330,7 @@ HELP = L("""[bold]How it is built[/]
          Home VPN selected → its devices and log are shown too.
 
 [bold]Keys[/]   ↑↓ select · Enter on/off (or add, on the "+" row) · a add VPN · e edit · x remove from list
-       c check now · t deep test · h drop history · m maximize · ? help · q quit
+       c check now · t deep test · h drop history · s sync · m maximize · ? help · q quit
        home VPN: n netcheck · p ping device · l log · o no sudo
 
 [bold]WireGuard steps[/]
@@ -358,6 +359,11 @@ HELP = L("""[bold]How it is built[/]
   device swap (then a password is required – keys inside). i = import: adds what's new, never overwrites.
   One config per device: a config moved to a second device makes both stall.
 
+[bold]Sync[/] (s): your list, targets and home VPN settings on all your devices – never keys. Needs a private Git repo
+  (your Gitea, GitHub …). First device: Start → you get 24 words. Other devices: Join → same Git address → the words.
+  Then it syncs by itself (at start, every 5 min, after each change). A VPN that came by sync shows "no config here":
+  Enter adds this device's own .conf. Removed on one device → gone on the others (only marked where a config exists).
+
 [bold]Add a VPN[/] (a): pick the .conf → MazeWalker shows full/split, server and any ROOT commands
   (removed by default) → short name → your password once. Config: /etc/wireguard/<short name>.conf, root only.""",
 """[bold]Aufbau[/]
@@ -367,7 +373,7 @@ HELP = L("""[bold]How it is built[/]
           Heim-VPN gewählt → seine Geräte und das Log werden auch gezeigt.
 
 [bold]Tasten[/]  ↑↓ wählen · Enter an/aus (oder hinzufügen, in der „+“-Zeile) · a VPN dazu · e bearbeiten · x aus der Liste
-        c jetzt prüfen · t Tiefentest · h Ausfälle · m groß · ? Hilfe · q beenden
+        c jetzt prüfen · t Tiefentest · h Ausfälle · s Sync · m groß · ? Hilfe · q beenden
         Heim-VPN: n netcheck · p Gerät anpingen · l Log · o ohne sudo
 
 [bold]WireGuard-Schritte[/]
@@ -396,6 +402,12 @@ HELP = L("""[bold]How it is built[/]
   oder Gerätetausch (dann Passwort Pflicht – Schlüssel drin). i = Import: fügt Neues hinzu, überschreibt nie.
   Eine Konfiguration pro Gerät: auf einem zweiten Gerät hängen beide.
 
+[bold]Sync[/] (s): Liste, Ziele und Heim-VPN-Einstellungen auf allen Geräten – nie Schlüssel. Braucht ein privates Git-Repo
+  (dein Gitea, GitHub …). Erstes Gerät: Starten → du bekommst 24 Wörter. Andere Geräte: Beitreten → gleiche Git-Adresse → die Wörter.
+  Danach synchronisiert es von selbst (beim Start, alle 5 min, nach jeder Änderung). Ein VPN, das per Sync kam, zeigt
+  „keine Konfig. hier“: Enter fügt die eigene .conf dieses Geräts hinzu. Auf einem Gerät entfernt → auf den anderen weg
+  (nur markiert, wo eine Konfiguration liegt).
+
 [bold]VPN hinzufügen[/] (a): .conf wählen → MazeWalker zeigt voll/geteilt, Server und ROOT-Befehle
   (standardmäßig entfernt) → Kurzname → einmal Passwort. Konfiguration: /etc/wireguard/<Kurzname>.conf, nur root.""")
 
@@ -403,3 +415,76 @@ HELP = L("""[bold]How it is built[/]
 NOTE_DROP = L("{name}: problem at step {step}", "{name}: Problem bei Schritt {step}")
 NOTE_BACK = L("{name} works again", "{name} geht wieder")
 NOTE_BACK_BODY = L("was broken for {dur}", "war {dur} gestört")
+
+# ── 0.8 sync (sync.py, sync_git.py) ──
+SYNC_ERR = {
+    "SYNC_COUNT": L("Need 24 words – you typed {where}.", "Es braucht 24 Wörter – du hast {where} eingegeben."),
+    "SYNC_UNKNOWN": L("Word number {where} is not on the list – check the spelling (the first 4 letters are enough).",
+                      "Wort Nummer {where} steht nicht in der Liste – Schreibweise prüfen (die ersten 4 Buchstaben reichen)."),
+    "SYNC_CHECK": L("All words are known, but one is wrong or two are swapped.", "Alle Wörter bekannt, aber eins ist falsch oder zwei sind vertauscht."),
+    "SYNC_WORDLIST": L("The word list file was changed – install MazeWalker again.", "Die Wortliste wurde verändert – MazeWalker neu installieren."),
+    "SYNC_NOT_OURS": L("The sync file in the repo is not from MazeWalker.", "Die Sync-Datei im Repo ist nicht von MazeWalker."),
+    "SYNC_NEWER": L("The sync file was written by a newer MazeWalker – update this one.", "Die Sync-Datei ist von einem neueren MazeWalker – diesen aktualisieren."),
+    "SYNC_BROKEN": L("The sync file can't be opened with your words (changed by someone, or other words).",
+                     "Die Sync-Datei lässt sich mit deinen Wörtern nicht öffnen (verändert, oder andere Wörter)."),
+    "SYNC_EMPTY": L("No sync data for these words in this repo – check the words and the Git address.",
+                    "Keine Sync-Daten für diese Wörter in diesem Repo – Wörter und Git-Adresse prüfen."),
+    "SYNC_BUSY": L("Another device synced at the same moment several times – try again.", "Ein anderes Gerät hat mehrmals gleichzeitig synchronisiert – nochmal versuchen."),
+    "SYNC_AUTH": L("Git login failed – s → Sync now (asks your key passphrase), or check your access to the repo.",
+                   "Git-Anmeldung fehlgeschlagen – s → Jetzt synchronisieren (fragt dein Schlüssel-Passwort), oder Zugriff aufs Repo prüfen."),
+    "SYNC_NET": L("Git server not reachable – network or VPN down?", "Git-Server nicht erreichbar – Netz oder VPN weg?"),
+    "SYNC_NO_REPO": L("Git repo not found – check the address (create an empty private repo first).",
+                      "Git-Repo nicht gefunden – Adresse prüfen (vorher ein leeres privates Repo anlegen)."),
+    "SYNC_GIT": L("Git error: {where}", "Git-Fehler: {where}"),
+    "SYNC_NO_GIT": L("git is not installed (Arch: sudo pacman -S git).", "git ist nicht installiert (Arch: sudo pacman -S git)."),
+}
+SYNC_TITLE = L("Sync between your devices", "Sync zwischen deinen Geräten")
+SYNC_INTRO = L("Syncs your VPN list, targets and home VPN settings – never keys (each device needs its own config).\n"
+               "Everything is encrypted on this device; the Git repo only sees scrambled data and the time.\n"
+               "Your 24 words are the only way in.",
+               "Synchronisiert VPN-Liste, Ziele und Heim-VPN-Einstellungen – nie Schlüssel (jedes Gerät braucht seine eigene Konfiguration).\n"
+               "Alles wird auf diesem Gerät verschlüsselt; das Git-Repo sieht nur unlesbare Daten und die Uhrzeit.\n"
+               "Deine 24 Wörter sind der einzige Zugang.")
+SYNC_NEW = L("Start sync (first device – you get 24 new words)", "Sync starten (erstes Gerät – du bekommst 24 neue Wörter)")
+SYNC_JOIN = L("Join (I already have the 24 words)", "Beitreten (ich habe die 24 Wörter schon)")
+SYNC_REMOTE_LABEL = L("Git address of a private repo (an empty new one is best). Same address on every device.",
+                      "Git-Adresse eines privaten Repos (am besten ein leeres neues). Auf jedem Gerät dieselbe Adresse.")
+SYNC_REMOTE_EXAMPLE = "ssh://git@gitea.example.org:2222/you/mazewalker-sync.git"
+SYNC_WORDS_LABEL = L("Your 24 words (spaces between them – the first 4 letters per word are enough)",
+                     "Deine 24 Wörter (Leerzeichen dazwischen – die ersten 4 Buchstaben pro Wort reichen)")
+SYNC_GO = L("Go", "Los")
+SYNC_NEED_REMOTE = L("Enter the Git address first.", "Erst die Git-Adresse eingeben.")
+SYNC_WORDS_TITLE = L("Your 24 words – write them down", "Deine 24 Wörter – aufschreiben")
+SYNC_WORDS_NOTE = L("These words are the ONLY way in – lost words = lost sync (your devices keep their list).\n"
+                    "Anyone with them can read your list (no keys inside). Paper or password manager – no photo, no cloud.\n"
+                    "On another device: s → Join → same Git address → these words.",
+                    "Diese Wörter sind der EINZIGE Zugang – Wörter weg = Sync weg (deine Geräte behalten ihre Liste).\n"
+                    "Wer sie hat, kann deine Liste lesen (keine Schlüssel drin). Papier oder Passwort-Manager – kein Foto, keine Cloud.\n"
+                    "Auf einem anderen Gerät: s → Beitreten → gleiche Git-Adresse → diese Wörter.")
+SYNC_WORDS_DONE = L("I wrote them down", "Habe ich aufgeschrieben")
+SYNC_MENU_NOW = L("Sync now", "Jetzt synchronisieren")
+SYNC_MENU_WORDS = L("Show my 24 words", "Meine 24 Wörter zeigen")
+SYNC_MENU_LEAVE = L("Leave sync on this device", "Sync auf diesem Gerät beenden")
+SYNC_MENU_INFO = L("Git: {remote}\nLast sync: {last}", "Git: {remote}\nLetzter Sync: {last}")
+SYNC_SHOW_WORDS_ASK = L("Show your 24 words on screen? (anyone looking can read them)", "Deine 24 Wörter anzeigen? (wer mitschaut, kann sie lesen)")
+SYNC_LEAVE_ASK = L("Leave sync on this device? Your list stays here, the vault stays in Git. To join again you need the 24 words.",
+                   "Sync auf diesem Gerät beenden? Deine Liste bleibt hier, der Tresor bleibt im Git. Zum erneuten Beitreten brauchst du die 24 Wörter.")
+SYNC_LEFT = L("Sync ended on this device.", "Sync auf diesem Gerät beendet.")
+SYNC_RUNNING = L("Syncing …", "Synchronisiere …")
+SYNC_PASSPHRASE = L("Sync – git may ask for your SSH key passphrase:", "Sync – git fragt evtl. nach dem Passwort deines SSH-Schlüssels:")
+SYNC_NOTHING = L("Synced – nothing new.", "Synchronisiert – nichts Neues.")
+SYNC_DONE = L("Synced: {what}", "Synchronisiert: {what}")
+SYNC_ADDED = L("{n} new (add their configs here)", "{n} neu (Konfigurationen hier hinzufügen)")
+SYNC_UPDATED = L("{n} changed", "{n} geändert")
+SYNC_REMOVED = L("{n} removed", "{n} entfernt")
+SYNC_MARKED = L("{n} removed on another device", "{n} auf anderem Gerät entfernt")
+SYNC_HOME = L("home VPN settings", "Heim-VPN-Einstellungen")
+SYNC_FAILED = L("Sync failed", "Sync fehlgeschlagen")
+NOCONF_STATE = L("no config here", "keine Konfig. hier")
+NOCONF_ROW = L("No config on this device yet", "Noch keine Konfiguration auf diesem Gerät")
+NOCONF_DETAIL = L("came by sync – the list syncs, keys never do", "kam per Sync – die Liste wird synchronisiert, Schlüssel nie")
+NOCONF_FIX = L("Enter = add this device's own .conf (one config per device – ask the admin for one)",
+               "Enter = eigene .conf für dieses Gerät hinzufügen (eine Konfiguration pro Gerät – Admin fragen)")
+REMOVED_ELSEWHERE = L("Removed on another device", "Auf einem anderen Gerät entfernt")
+REMOVED_ELSEWHERE_FIX = L("x = remove it here too · e = keep it (any change brings it back on all devices)",
+                          "x = hier auch entfernen · e = behalten (jede Änderung bringt es auf allen Geräten zurück)")

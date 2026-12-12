@@ -28,8 +28,9 @@ When a step fails, MazeWalker checks *why*:
 
 ## 0.8 – Sync between your devices
 Type a word code on the new device – your list, settings and targets appear. Encrypted on the device; storage only ever sees scrambled data. Pick any way, or several:
+- ✅ 24-word code + encrypted vault (0.8.0)
 - file (USB stick) – already works as export/import
-- any Git remote (Gitea, GitHub, …)
+- ✅ any Git remote (Gitea, GitHub, …) (0.8.0)
 - WebDAV / Nextcloud / S3
 - your own small relay container
 - device to device, no storage at all

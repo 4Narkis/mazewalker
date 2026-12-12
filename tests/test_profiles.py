@@ -31,6 +31,21 @@ class T(unittest.TestCase):
         self.assertEqual(profiles.load_home(self.f)["login_server"], "https://hs.example.org")
         profiles.update("a", {"name": "A!"}, self.f)
         self.assertEqual(profiles.load(self.f)[0]["name"], "A!")
+    def test_sync_fields(self):
+        """0.8: 'changed' on add/update/home, a synced entry without config is completed by add, not refused."""
+        f = os.path.join(tempfile.mkdtemp(), "p.json")
+        profiles.save([{"interface": "lab", "name": "Lab", "config_here": False, "checks": ["NAS=10.0.0.5"], "changed": 1.0}], f)
+        self.assertTrue(profiles.needs_config(profiles.load(f)[0]))
+        self.assertFalse(profiles.needs_config({"interface": "old"}))                 # entries from before 0.8 have a config
+        self.assertEqual(profiles.add({"interface": "lab", "name": "Lab here", "checks": ["NAS=10.0.0.5"]}, f), "")
+        p = profiles.load(f)[0]
+        self.assertTrue(p["config_here"]); self.assertGreater(p["changed"], 1.0); self.assertEqual(len(profiles.load(f)), 1)
+        self.assertEqual(profiles.add({"interface": "lab"}, f), "PROFILE_EXISTS")
+        profiles.save([dict(p, removed_elsewhere=True)], f); profiles.update("lab", {"name": "Lab 2"}, f)
+        self.assertNotIn("removed_elsewhere", profiles.load(f)[0])
+        profiles.save_home({"name": "H"}, f)
+        self.assertIn("changed", profiles.load_home(f))
+
     def test_checks(self):
         good, bad = profiles.parse_checks("File server=192.168.1.8:445, bad, gateway=192.168.6.1, Y=h:99999, Z=h:22, =x, W=a b")
         self.assertEqual(good, ["File server=192.168.1.8:445", "gateway=192.168.6.1", "Z=h:22"])

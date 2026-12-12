@@ -30,6 +30,7 @@ INFO = ("MazeWalker VPN list. 'home' = the Tailscale/Headscale connection (login
         "test_name = a name only your private DNS knows, up_flags = extra 'tailscale up' options). "
         "'profiles' = one entry per WireGuard VPN; its config is /etc/wireguard/<interface>.conf (root only). "
         "No secrets in here. 'checks' = \"Name=address\" (ping) or \"Name=address:port\" (connection). "
+        "'changed' = last change (sync). 'config_here' false = came by sync, add this device's own .conf. "
         "Easier: change everything with 'e' in MazeWalker.")
 
 HOME_DEFAULT = {"name": "Home VPN", "login_server": "", "up_flags": "--accept-routes", "test_name": "", "checks": []}
@@ -92,27 +93,42 @@ def has_home(path: str | None = None) -> bool:
 
 
 def save_home(home: dict, path: str | None = None) -> None:
-    save(None, path, home)
+    """'changed' = when (sync: the newest change wins)."""
+    save(None, path, {**home, "changed": time.time()})
 
 
 def update(interface: str, changes: dict, path: str | None = None) -> None:
-    """Change fields of one WireGuard profile."""
+    """Change fields of one WireGuard profile. Sets 'changed' (sync) and clears 'removed on another device'
+    (changing it again = you want to keep it)."""
     ps = load(path)
     for p in ps:
         if p["interface"] == interface:
-            p.update(changes)
+            p.update(changes); p["changed"] = time.time(); p.pop("removed_elsewhere", None)
     save(ps, path)
 
 
 def add(profile: dict, path: str | None = None) -> str:
-    """'' = added, else short code (PROFILE_EXISTS)."""
+    """'' = added, else short code (PROFILE_EXISTS).
+    An entry that came by sync without a config here (config_here False) is completed, not refused."""
     path = _path(path)
     ps = load(path)
-    if any(p["interface"] == profile["interface"] for p in ps):
+    old = next((p for p in ps if p["interface"] == profile["interface"]), None)
+    if old is not None and old.get("config_here", True):
         return "PROFILE_EXISTS"
     profile.setdefault("added", time.strftime("%Y-%m-%d"))
-    save(ps + [profile], path)
+    profile.setdefault("config_here", True)            # import without its config passes False
+    profile["changed"] = time.time()
+    if old is not None:
+        old.update(profile); old.pop("removed_elsewhere", None)
+        save(ps, path)
+    else:
+        save(ps + [profile], path)
     return ""
+
+
+def needs_config(p: dict) -> bool:
+    """Came by sync, no config on this device yet. Old entries (no field) were added here → have one."""
+    return p.get("config_here", True) is False
 
 
 def remove(interface: str, path: str | None = None) -> bool:

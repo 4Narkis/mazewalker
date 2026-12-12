@@ -22,12 +22,15 @@ Most VPN apps give you an on/off switch. When something doesn't work you're on y
 - **Add a VPN without the terminal** – pick the `.conf` file, MazeWalker shows full/split tunnel, the server, and **any commands the config would run as root** (`PostUp` & co.) – removed by default. Most VPN tools never tell you about those.
 - **Edit without touching files** – full ↔ split tunnel, DNS, MTU, targets. The old config is kept as `.bak-<time>`.
 - **Export / import** – your list, settings and targets in one file. Optionally with the configs (private keys) – then encrypted with your password (Argon2id + ChaCha20-Poly1305). Import only adds, never overwrites.
+- **Sync between your devices** (`s`): type 24 words on a new device and your VPN list, targets and home settings appear. Encrypted on the device; any private Git repo stores it (your Gitea, GitHub …). Keys never sync – one config per device.
 - **Desktop message** when a connection breaks by itself or works again (while MazeWalker is open; needs `notify-send`).
 - English and German everywhere (follows your system language, or `MAZEWALKER_LANG=en|de`).
 
 ## Install
 
-Needs: Linux with systemd, Python 3.11+, `sudo`, `wireguard-tools` (for WireGuard), `tailscale` (optional), `notify-send` / libnotify (optional, desktop messages).
+Needs: Linux with systemd, Python 3.11+, `sudo`, `wireguard-tools` (for WireGuard), `tailscale` (optional), `notify-send` / libnotify (optional, desktop messages), `git` (optional, sync).
+
+Third-party: the sync word list is the BIP39 English list (`assets/bip39-english.txt`, MIT – see `assets/bip39-english.LICENSE`).
 
 ```bash
 git clone https://github.com/4Narkis/mazewalker.git ~/mazewalker
@@ -50,6 +53,7 @@ mazewalker
 | `c` | check now |
 | `t` | deep test (packet size, stalls) |
 | `h` | drop history |
+| `s` | sync (set up / sync now / show words) |
 | `?` | help |
 
 ## Security – how it handles root
@@ -63,7 +67,7 @@ mazewalker
 
 `0.x` – young and moving. Tested automatically with fakes (`tests/run.sh`, also in CI) and by hand on Arch Linux. Bug reports with the output of the step view are very welcome.
 
-**What's next:** see the [roadmap](ROADMAP.md) – OpenVPN, AUR package, sync between your devices without an account, SSH, a window version.
+**What's next:** see the [roadmap](ROADMAP.md) – OpenVPN, AUR package, more sync ways, SSH between your devices without an account, SSH, a window version.
 
 ## Related
 

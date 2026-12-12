@@ -36,6 +36,9 @@
 | "out, nothing back" threshold | `diagnose.py` `DATA_MIN_TX_BYTES` | `8192` |
 | lowest MTU tried / suggested | `diagnose.py` `MTU_PROBE_MIN` | `1200` |
 | stall test length / thresholds | `diagnose.py` `STALL_PINGS`, `STALL_RTT_MS`, `STALL_FACTOR`, `LOSS_WARN_PCT` | `40`, `800`, `8`, `10` |
+| sync every | `mazewalker.py` `SYNC_EVERY_S` | `600.0` |
+| sync settings / Git cache | `sync.py` `SYNC_FILE` (env `MAZEWALKER_SYNC`), `sync_git.py` `CACHE_DIR` (env `MAZEWALKER_SYNC_CACHE`) | `"/tmp/s.json"` |
+| what travels | `sync.py` `VPN_FIELDS`, `HOME_FIELDS` (whitelist) | add `"mtu"` |
 | desktop messages on/off, "works again" | `notify.py` `ENABLED` (env `MAZEWALKER_NOTIFY=0`), `NOTIFY_BACK` | `False` |
 | history file / events kept | `history.py` `HISTORY_FILE` or env `MAZEWALKER_HISTORY`, `MAX_EVENTS` | `100` |
 
@@ -76,3 +79,24 @@
 - `notify.py`: `changes(before, now)` – values per connection: problem tuple / `None` (works) / `"off"`. Reported only None→problem (broke) and problem→None (back). New keys (first check, just added) and anything to/from "off" are silent. `desktop()` = `notify-send -a MazeWalker -u critical|normal -i assets/icon.svg -- title body`; False if off/missing → `tell_changes` falls back to the in-window message.
 - `MazeWalker.tell_changes` runs in `_set_steps` after the history; `conn_on()` decides "off" (WireGuard: interface missing and not safety-switched; home: BackendState Stopped). `problem_since` gives the duration for "works again".
 - `tests/run.sh` exports `MAZEWALKER_NOTIFY=0`, so tests never pop up real messages.
+
+## 0.8.0 – sync
+**Files.** `sync.py` = words, keys, vault, merge, apply, local settings, `sync_once(way, …)`. `sync_git.py` = `GitWay` (fetch/push). A new way (WebDAV, relay) = one new file with `fetch(name) → text|None` and `push(name, text) → bool` (False = someone pushed in between).
+
+**Words.** BIP39 English list (`assets/bip39-english.txt`, MIT, see `.LICENSE`; SHA-256 pinned in `WORDLIST_SHA256`). 24 words = 256 bit entropy + 8 bit checksum (BIP39 standard, test vector in tests). Every word is unique by its first 4 letters → `find_word` matches on 4 letters; typos after that don't matter; checksum catches wrong/swapped words. No BIP39 seed derivation (PBKDF2) – we only use the word↔bytes encoding.
+
+**Keys.** `HKDF-SHA256(entropy, salt "mazewalker-sync-v1", info "sync id" | "vault key")`. No Argon2: 256 random bits can't be brute-forced; Argon2 is for weak passwords (export file). File name `mazewalker-<id[:16]>.sync`.
+
+**Vault.** JSON header `{format, version, id, cipher{name, nonce}}` + `data` = ChaCha20-Poly1305(key, random 96-bit nonce, plaintext `{"items": …}`, AAD = sorted header). Wrong words, changed header or changed data → `SYNC_BROKEN`. Post-quantum: 256-bit symmetric = ~128 bit against Grover.
+
+**Items + merge.** `vpn:<interface>` / `home` → `{"t": changed, "data": {whitelisted fields}}` or `{"t", "deleted": true}`. Newest `t` wins, tie → local. `profiles.add/update/save_home` set `changed`. Clocks: relies on NTP (normal on Linux).
+- `apply`: new VPN → `config_here: false`. Remote deletion newer than local change: entry without config → removed; with config → `removed_elsewhere: true` (not uploaded, so the deletion stays; any edit clears it and revives it everywhere). Interface names that fail `wgconf.iface_error` are ignored (they end up in sudo commands / `/etc` paths).
+- Local deletions: `sync.remember_delete` → `sync.json` `deleted`, uploaded as tombstones, cleared after a successful round.
+
+**Git way.** Private cache clone in `~/.local/share/mazewalker/sync-git` (rebuildable). `fetch` = `ls-remote` → `fetch` → `reset --hard FETCH_HEAD` (cache only). `push` = commit as `MazeWalker <sync@mazewalker.invalid>` → `push HEAD:refs/heads/<branch>`; rejected → `sync_once` fetches, merges, retries (3×, then `SYNC_BUSY`). Batch mode (`GIT_TERMINAL_PROMPT=0`, `ssh -o BatchMode=yes` unless you set `GIT_SSH_COMMAND`) for automatic syncs; on `SYNC_AUTH` the manual `s` runs again with the window suspended so git/ssh can ask for the passphrase. Error mapping in `classify()` (`AUTH_HINTS`, `NET_HINTS`, `NO_REPO_HINTS`).
+
+**Window.** `sync_core` (lock, any thread) · `sync_bg` (start, every `SYNC_EVERY_S`, after add/edit/remove/import/home edit) · `sync_now` (s, passphrase fallback) · `after_sync` (reload, header `⇅ HH:MM` / `⇅ ! s`, message only for news unless manual). Setup saves `sync.json` only after a successful first round (no half-set-up sync). Leave = `sync.json` → `sync.json.left`.
+
+**Local file.** `~/.config/mazewalker/sync.json`, mode 0600 from creation: way, remote, branch, entropy (hex), deleted, last_sync. The entropy is your 24 words – protect it like an SSH key. Tests export `MAZEWALKER_SYNC`/`MAZEWALKER_SYNC_CACHE` to temp paths so they never touch real sync.
+
+**Tested:** words (BIP39 vectors, lenient typing, errors), vault (tamper, wrong words), merge/apply cases, two devices + push race with a fake way, real git against a local bare repo, and the full window flow (start → words → join on a 2nd device). Not tested: a real Gitea/GitHub over SSH, passphrase prompt.
