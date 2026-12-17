@@ -33,7 +33,7 @@ import diagnose, history, notify, profiles, sync, sync_git, system, vault, wgcon
 from texts import T, L                                    # noqa: E402
 import texts as TX                                        # noqa: E402
 
-VERSION = "0.8.1"
+VERSION = "0.8.2"
 
 # ╔══════════════════════════════════════════════════════════════════╗
 # ║  CHANGE HERE – nothing else in this file  (env variable wins)    ║
@@ -400,6 +400,33 @@ class ExportDlg(ModalScreen[dict | None]):
         if err:
             self.query_one("#err", Label).update(f"[bold red]✗ {T[err]}[/]"); return
         self.dismiss({"configs": cfg, "password": pw, "path": os.path.expanduser(self.query_one("#path", Input).value.strip())})
+
+# Tailscale states of a device that is already registered (has its own saved settings).
+TS_REGISTERED = ("Stopped", "Starting", "Running", "NeedsMachineAuth")
+
+def home_up_args(home: dict, state: str | None) -> list[str]:
+    """Registered device → bare 'tailscale up': Tailscale reconnects with the settings it saved itself
+    (docs: "to reconnect, re-run tailscale up without any flags"). Passing options here would be refused
+    as soon as they differ in any way (field 17.12.2026, laptop: --accept-dns=false set, MazeWalker sent only
+    --accept-routes). New device → login server + options from the home settings, used for registering."""
+    if state in TS_REGISTERED:
+        return [TS, "up"]
+    return [TS, "up", *(["--login-server", home["login_server"]] if home.get("login_server") else []), *home.get("up_flags", "").split()]
+
+def ts_outcome(rc: int, out: str) -> str:
+    """'ok' / 'register' (a login link to open) / 'denied' / 'flags' (other options already set) / 'failed'.
+    A failure text may contain a link too (e.g. --login-server=https://…), so 'register' needs the real
+    login phrase, not just 'http' + 'login'."""
+    low = out.lower()
+    if "/register/" in out or "to authenticate, visit" in low:
+        return "register"
+    if rc == 0:
+        return "ok"
+    if "access denied" in low or "permission denied" in low:
+        return "denied"
+    if "non-default flags" in low or "requires mentioning all" in low:
+        return "flags"
+    return "failed"
 
 def how(tool: str, pkg: str) -> str:
     """Install hint for THIS system ('sudo dnf install git'), generic if the package manager is unknown."""
@@ -1043,19 +1070,22 @@ class MazeWalker(App):
         if not await self.push_screen_wait(Confirm(what, " ".join(args))):
             return
         rc, out = run(args, timeout=60)
-        if rc != 0 and ("access denied" in out.lower() or "permission" in out.lower()):
+        kind = ts_outcome(rc, out)
+        if kind == "denied":
             self.notify(TX.NEEDS_ROOT, title=TX.NOT_ALLOWED, severity="error", timeout=12)
-        elif "http" in out and ("register" in out or "login" in out.lower()):
+        elif kind == "register":
             await self.push_screen_wait(TextView(L("Register this device", "Dieses Gerät anmelden"), f"{out}\n\n{TX.HOME_REGISTER}"))
-        else:
-            self.notify(out or TX.DONE, title=TX.DONE if rc == 0 else f"{TX.FAILED} ({rc})", severity="information" if rc == 0 else "error", timeout=8)
+        elif kind == "ok":
+            self.notify(out or TX.DONE, title=TX.DONE, timeout=8)
+        else:                                          # a failure is never shown as "done" or as a registration
+            hint = f"\n\n→ {TX.HOME_FLAGS_MISMATCH}" if kind == "flags" else ""
+            await self.push_screen_wait(TextView(f"{TX.FAILED} ({rc})", f"{out}{hint}"))
         self.poll(); self.run_checks()
 
     @work
     async def action_up(self):
         h = self.home
-        args = [TS, "up", *(["--login-server", h["login_server"]] if h["login_server"] else []), *h["up_flags"].split()]
-        await self.ts_cmd(L(f"Connect {h['name']}?", f"{h['name']} verbinden?"), args)
+        await self.ts_cmd(L(f"Connect {h['name']}?", f"{h['name']} verbinden?"), home_up_args(h, self.st.get("BackendState")))
     @work
     async def action_down(self):
         await self.ts_cmd(TX.HOME_DOWN_ASK, [TS, "down"])

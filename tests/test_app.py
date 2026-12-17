@@ -234,6 +234,22 @@ class T(unittest.TestCase):
             self.assertEqual(M.resolvconf_rows(p), [])
         self.assertEqual(M.resolvconf_rows({"interface": "x", "dns": []}), [])
 
+    def test_home_connect(self):
+        """0.8.2 (field 17.12.2026, laptop): registered device → bare 'tailscale up'; the error is not a registration."""
+        import mazewalker as M
+        h = {"login_server": "https://hs.example.org", "up_flags": "--accept-routes"}
+        self.assertEqual(M.home_up_args(h, "Stopped"), [M.TS, "up"])
+        self.assertEqual(M.home_up_args(h, "NeedsLogin"), [M.TS, "up", "--login-server", "https://hs.example.org", "--accept-routes"])
+        self.assertEqual(M.home_up_args({"login_server": "", "up_flags": ""}, None), [M.TS, "up"])
+        err = ("Error: changing settings via 'tailscale up' requires mentioning all\nnon-default flags. To proceed, either re-run your command with --reset or\n"
+               "use the command below to explicitly mention the current value of\nall non-default settings:\n\n"
+               "\ttailscale up --accept-routes --accept-dns=false --login-server=https://hs.example.org\n")
+        self.assertEqual(M.ts_outcome(1, err), "flags")                       # was shown as "Register this device"
+        self.assertEqual(M.ts_outcome(0, "\nTo authenticate, visit:\n\n\thttps://hs.example.org/register/nodekey:ab12\n"), "register")
+        self.assertEqual(M.ts_outcome(0, ""), "ok")
+        self.assertEqual(M.ts_outcome(1, "Access denied: prefs write access denied"), "denied")
+        self.assertEqual(M.ts_outcome(1, "something else"), "failed")
+
     def test_knock_target(self):
         import mazewalker as vpn_top
         self.assertEqual(vpn_top.knock_target({"full_tunnel": True}), "1.1.1.1")

@@ -139,8 +139,10 @@ HOME_FLAGS_L = L("'up' options (default --accept-routes = use networks other dev
                  "'up'-Optionen (Standard --accept-routes = von anderen Geräten freigegebene Netze nutzen):")
 HOME_TEST_L = L("A name only your private DNS knows (optional, e.g. nas.home.lan):",
                 "Ein Name, den nur dein privates DNS kennt (optional, z. B. nas.home.lan):")
-HOME_RECONNECT = L("Saved. New login server / options apply the next time you switch it on.",
-                   "Gespeichert. Neuer Anmeldeserver / Optionen gelten beim nächsten Einschalten.")
+HOME_RECONNECT = L("Saved. Login server and options are used when a device registers. An already registered device keeps its own Tailscale settings (change them: tailscale set …).",
+                   "Gespeichert. Anmeldeserver und Optionen gelten, wenn sich ein Gerät anmeldet. Ein schon angemeldetes Gerät behält seine eigenen Tailscale-Einstellungen (ändern: tailscale set …).")
+HOME_FLAGS_MISMATCH = L("Tailscale on this device already has other options than MazeWalker's home settings. MazeWalker now connects registered devices without options (Tailscale keeps its own) – if you see this, press u again. To change options: tailscale set …",
+                        "Tailscale auf diesem Gerät hat schon andere Optionen als MazeWalkers Heim-Einstellungen. MazeWalker verbindet angemeldete Geräte jetzt ohne Optionen (Tailscale behält seine eigenen) – falls du das siehst, nochmal u drücken. Optionen ändern: tailscale set …")
 
 # ── export / import ──
 EXP_TITLE = L("Export – VPN list, home settings, targets", "Export – VPN-Liste, Heim-Einstellungen, Ziele")

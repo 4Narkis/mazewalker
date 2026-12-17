@@ -108,3 +108,8 @@
 - **resolvconf check**: `resolvconf_rows(p)` – config has DNS and no `resolvconf` → ✗ row when off, and `action_wg` refuses to switch on (wg-quick would fail at `resolvconf -a` and delete the interface). Background: wg-quick only speaks resolvconf; Debian minimal has none, Ubuntu gets one from systemd-resolved, Arch needs systemd-resolvconf or openresolv.
 - **CI**: job `distros` runs `tests/run.sh` in archlinux, fedora, debian, ubuntu, opensuse/tumbleweed containers (`fail-fast: false`) + prints what `system.py` sees.
 - Known gap (→ 0.9): WireGuard connections managed by **NetworkManager** (Fedora/Ubuntu desktop default) are not shown or switched yet.
+
+## 0.8.2 – home connect
+- `home_up_args(home, BackendState)`: state in `TS_REGISTERED` (Stopped, Starting, Running, NeedsMachineAuth) → `[tailscale, up]` only; else login server + `up_flags` (first registration). Reason: `tailscale up` with any flags must repeat every non-default pref, else it refuses; bare `up` reuses the saved prefs (Tailscale docs). Field case 17.12.2026, laptop.
+- `ts_outcome(rc, out)` → ok / register (`/register/` or "To authenticate, visit") / denied / flags / failed. Failures open a text view with `FAILED (rc)`, never "done".
+- Not built: applying changed options to an already registered device (`tailscale set …`) – the edit screen says so.

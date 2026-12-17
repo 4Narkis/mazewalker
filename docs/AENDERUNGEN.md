@@ -1,5 +1,9 @@
 # Änderungen – MazeWalker
 
+## 0.8.2 – 17.12.2026 – Heim-VPN verbinden auf weiteren Geräten
+- **Fehler behoben (Laptop):** u brach ab mit „requires mentioning all non-default flags“, weil MazeWalker seine gespeicherten Optionen mitschickte und das Gerät schon andere hatte (z. B. `--accept-dns=false`). Jetzt: ein schon angemeldetes Gerät verbindet mit nacktem `tailscale up` – Tailscale nimmt seine eigenen gespeicherten Einstellungen. Anmeldeserver und Optionen gelten nur noch beim ersten Anmelden.
+- **Falsche Meldung behoben:** dieser Fehler wurde als „Dieses Gerät anmelden“ angezeigt (der Text enthielt einen Link). Jetzt: Fehler = Fehler, mit Erklärung; „anmelden“ nur bei einem echten Anmelde-Link.
+
 ## 0.8.1 – 12.12.2026 – jedes Repo, jede Distribution
 - **Sync in jedem Repo:** MazeWalker legt den Tresor auf einen **eigenen Branch `mazewalker-sync`** – ohne gemeinsame Geschichte mit deinen Branches. Ein vorhandenes Repo (Dotfiles, dein „arch“-Repo) geht also: `main`, deine Dateien und deine Geschichte bleiben unberührt. Branch im Einrichten-Fenster änderbar. Ein Sync aus 0.8.0 behält seinen Branch.
 - Holt nur den neuesten Stand (schnell auch bei großen Repos). Geschützter Branch / Server-Regel → klare Meldung statt „gleichzeitig synchronisiert“.
