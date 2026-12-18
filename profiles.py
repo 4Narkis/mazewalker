@@ -154,7 +154,18 @@ def parse_checks(text: str) -> tuple[list[str], list[str]]:
         host, sep, port = target.rpartition(":")
         if not sep:
             host, port = target, ""
-        ok = (eq and name and host and " " not in host and "=" not in host
+        ok = (eq and name and host and " " not in host and "=" not in host and not target_is_network(target)
               and (port == "" or (port.isdigit() and 0 < int(port) < 65536)))
         (good if ok else bad).append(f"{name}={target}" if ok else part)
     return good, bad
+
+
+def target_is_network(target: str) -> bool:
+    """'192.168.9.0/24', '192.168.9.0', '0.0.0.0' → True: a whole network, not a device – it never answers
+    (field 18.12.2026: targets 'Router=192.168.9.0/24', 'All=0.0.0.0/24'). A .0 address is the network's own
+    name in every home/office network (/24); in rare bigger networks it could be a device – then use another one."""
+    host = target.rsplit(":", 1)[0] if target.count(":") == 1 else target
+    if "/" in host:
+        return True
+    parts = host.split(".")
+    return len(parts) == 4 and all(p.isdigit() for p in parts) and parts[3] == "0"

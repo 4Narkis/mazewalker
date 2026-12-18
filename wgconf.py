@@ -40,6 +40,22 @@ class ConfInfo:
     allowed_ips: list[str] = field(default_factory=list)
     has_dns: bool = False
     dns: list[str] = field(default_factory=list)      # DNS server addresses (not search domains)
+    public_key: str = ""                      # THIS device's public key (not secret) – what the server must know; "" = unknown
+
+
+def public_key(private_b64: str) -> str:
+    """WireGuard public key from the private key (X25519, base64) – the same as `wg pubkey`.
+    The public key is what the server lists for this device; comparing it is how you see whether the
+    server knows this config (field 18.12.2026: client not active on the server). "" if not computable."""
+    try:
+        import base64
+        from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+        from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+        raw = base64.b64decode(private_b64.strip(), validate=True)
+        pub = X25519PrivateKey.from_private_bytes(raw).public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+        return base64.b64encode(pub).decode()
+    except Exception:                         # no cryptography, broken key – just unknown, never an error
+        return ""
 
 
 def _key(line: str) -> str:
@@ -73,6 +89,8 @@ def inspect(text: str) -> ConfInfo:
                 info.full_tunnel = True
         elif k == "endpoint":
             info.endpoints.append(val)
+        elif k == "privatekey":
+            info.public_key = public_key(val)     # only the public half is kept
         elif k == "dns":
             info.has_dns = True
             for d in (x.strip() for x in val.split(",")):

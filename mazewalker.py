@@ -33,7 +33,7 @@ import diagnose, history, notify, profiles, sync, sync_git, system, vault, wgcon
 from texts import T, L                                    # noqa: E402
 import texts as TX                                        # noqa: E402
 
-VERSION = "0.8.2"
+VERSION = "0.8.3"
 
 # ╔══════════════════════════════════════════════════════════════════╗
 # ║  CHANGE HERE – nothing else in this file  (env variable wins)    ║
@@ -272,6 +272,7 @@ class AddVpn(ModalScreen[dict | None]):
         self.dismiss({"profile": {"name": self.query_one("#name", Input).value.strip() or iface, "interface": iface,
                                   "type": "wireguard", "full_tunnel": self.info.full_tunnel,
                                   "networks": self.info.allowed_ips, "dns": self.info.dns, "endpoints": self.info.endpoints,
+                                  "public_key": self.info.public_key,
                                   "checks": good},
                       "text": wgconf.strip_hooks(self.text) if strip else self.text})
 
@@ -797,6 +798,28 @@ class MazeWalker(App):
         """Interfaces that are VPNs, not local networks (for router / clash checks)."""
         return [p["interface"] for p in self.profiles] + ["tailscale0"]
 
+    def other_vpns(self, own: str) -> dict[str, str]:
+        """{interface: name} of every OTHER VPN that could carry traffic (WireGuard list + home VPN)."""
+        d = {q["interface"]: q.get("name") or q["interface"] for q in self.profiles if q["interface"] != own}
+        d["tailscale0"] = self.home.get("name") or "Home VPN"
+        return d
+
+    def why_server(self, p: dict, pr, full_on: bool) -> list[tuple]:
+        """The "why?" lines when the server never answers: local network, internet, server name,
+        route through another VPN, and this device's public key to compare with the server."""
+        rows = diagnose.local_rows(pr, self.skip_devs(), INTERNET_TEST, full_tunnel_on=full_on)
+        rows += diagnose.endpoint_rows(pr, p.get("endpoints"))
+        rows += diagnose.route_rows(pr, p.get("endpoints"), p["interface"], self.other_vpns(p["interface"]))
+        key = p.get("public_key")
+        rows.append(("info", TX.PUBKEY_ROW.format(key=key), TX.PUBKEY_DETAIL, TX.PUBKEY_FIX) if key
+                    else ("info", TX.PUBKEY_UNKNOWN, "", TX.PUBKEY_UNKNOWN_FIX))
+        return rows
+
+    def target_rows(self, p: dict) -> list[tuple]:
+        """Targets that are networks (entered before 0.8.3) – they never answer, so say it instead of '✗ not reachable'."""
+        return [("fail", TX.TARGET_IS_NETWORK.format(name=c.split("=", 1)[0], target=c.split("=", 1)[1]), "", TX.TARGET_IS_NETWORK_FIX)
+                for c in p.get("checks") or [] if profiles.target_is_network(c.split("=", 1)[1])]
+
     def wg_steps(self, p: dict) -> list[tuple]:
         """Fixed order for one WireGuard VPN: 1 server answers · 2 data both ways · 3 internet/networks ·
         (address clash) · DNS in the tunnel · your targets · deep test. The first ✗ is where the problem is.
@@ -813,20 +836,20 @@ class MazeWalker(App):
             if i in self.safety:
                 add("fail", L("Server answers?  NO – switched off for safety", "Server antwortet?  NEIN – zur Sicherheit ausgeschaltet"),
                     self.safety[i], TX.NO_ANSWER_FIX)
-                why(diagnose.local_rows(pr, self.skip_devs(), INTERNET_TEST, full_tunnel_on=False))
-                why(diagnose.endpoint_rows(pr, p.get("endpoints")))
+                why(self.why_server(p, pr, full_on=False))
             else:
                 add("info", L("Switched off", "Ausgeschaltet"), "", L("Enter = switch on", "Enter = einschalten"))
                 rows.extend(resolvconf_rows(p))
             rows.extend(diagnose.clash_rows(pr, self.skip_devs(), p, on=False))
+            rows.extend(diagnose.sibling_rows(p, self.profiles, set()))
+            rows.extend(self.target_rows(p))
             return rows
         hs = wg_handshake_age(i); self.wg_hs[i] = hs
         if hs is None:
             add("info", L("Server answers?  can't see", "Server antwortet?  nicht sichtbar"), "", L("run install.sh again (adds the permission)", "install.sh nochmal ausführen (fügt die Berechtigung hinzu)"))
         elif hs == -1:
             add("fail", L("Server answers?  NEVER", "Server antwortet?  NIE"), L("this device sends, nothing comes back", "dieses Gerät sendet, nichts kommt zurück"), TX.NO_ANSWER_FIX)
-            why(diagnose.local_rows(pr, self.skip_devs(), INTERNET_TEST, full_tunnel_on=bool(p.get("full_tunnel"))))
-            why(diagnose.endpoint_rows(pr, p.get("endpoints")))
+            why(self.why_server(p, pr, full_on=bool(p.get("full_tunnel"))))
         elif hs > HANDSHAKE_STALE_S:
             add("warn", L(f"Server answers?  last {iso_in(hs)} ago", f"Server antwortet?  zuletzt vor {iso_in(hs)}"), L("normal when idle", "normal, wenn nichts läuft"), L("if pages hang: off/on", "wenn Seiten hängen: aus/an"))
         else:
@@ -849,10 +872,14 @@ class MazeWalker(App):
             add("info", L("Through the VPN: only ", "Über das VPN: nur ") + (", ".join(nets) if nets else L("the networks in its config", "die Netze aus der Konfiguration")),
                 L("everything else uses your normal internet", "alles andere nutzt dein normales Internet"), "")
         rows.extend(diagnose.clash_rows(pr, self.skip_devs(), p, on=True))
+        rows.extend(diagnose.sibling_rows(p, self.profiles, {q["interface"] for q in self.profiles if wg_up(q["interface"])}))
         if answered:
             rows.extend(diagnose.dns_rows(pr, p.get("dns") or []))
+        rows.extend(self.target_rows(p))
         for c in p.get("checks") or []:
             cname, hp = c.split("=", 1)
+            if profiles.target_is_network(hp):
+                continue                                  # already shown by target_rows
             if not answered:
                 add("info", f"{cname}  {hp}  –", "", ""); continue
             okk = reach(hp)
@@ -1267,7 +1294,7 @@ class MazeWalker(App):
             if p["interface"] in pl["configs"] and p["interface"] not in ok_ifaces:
                 continue                                  # config failed to install → don't list a VPN that can't work
             if p["interface"] in ok_ifaces:
-                p["endpoints"] = wgconf.inspect(pl["configs"][p["interface"]]).endpoints
+                ci = wgconf.inspect(pl["configs"][p["interface"]]); p["endpoints"], p["public_key"] = ci.endpoints, ci.public_key
             p["config_here"] = p["interface"] in ok_ifaces       # list only → shown as "no config here" (Enter adds it)
             if profiles.add(dict(p)) == "":
                 added += 1
@@ -1334,7 +1361,7 @@ class MazeWalker(App):
             self.notify(TX.EDIT_FAILED, severity="error", timeout=10); return
         info = wgconf.inspect(new_text)
         profiles.update(i, {"name": res["name"], "checks": res["checks"], "full_tunnel": info.full_tunnel,
-                            "networks": info.allowed_ips, "dns": info.dns, "endpoints": info.endpoints})
+                            "networks": info.allowed_ips, "dns": info.dns, "endpoints": info.endpoints, "public_key": info.public_key})
         self.profiles = profiles.load(); self.show_sel(); self.render_vpns(); self.run_checks(); self.sync_bg()
         if changed and wg_up(i) and await self.push_screen_wait(Confirm(TX.EDIT_RESTART.format(name=res["name"]))):
             run(["sudo", "-n", "wg-quick", "down", i], timeout=30)

@@ -357,3 +357,69 @@ def first_problem(rows: list[Row]) -> tuple[int, str, str] | None:
         if r[0] == "fail":
             found = (n, r[1], "")
     return found
+
+
+# ═════ 7. checks across VPNs (0.8.3, field case 18.12.2026) ═════
+def route_dev(route_json: str) -> str:
+    """`ip -j route get <ip>` → the interface the packet would leave on ('' = unknown)."""
+    try:
+        r = json.loads(route_json or "[]")
+        return (r[0].get("dev") or "") if isinstance(r, list) and r else ""
+    except (json.JSONDecodeError, AttributeError):
+        return ""
+
+
+def route_rows(probe: Probe, endpoints: list[str] | None, own: str, vpns: dict[str, str]) -> list[Row]:
+    """Is the server reached through ANOTHER VPN? A full tunnel that is on carries everything – also this
+    VPN's handshake, which then arrives at the server from inside a tunnel and usually gets no answer.
+    vpns = {interface: name} of the other VPNs. Only a found case gives a row."""
+    rows: list[Row] = []
+    for ep in endpoints or []:
+        host = endpoint_host(ep)
+        ip = host if is_ip(host) else ""
+        if not ip and host:
+            rc, out = probe.run(["getent", "ahosts", host], timeout=5)
+            ip = out.split()[0] if rc == 0 and out.split() else ""
+        if not ip:
+            continue
+        rc, out = probe.run(["ip", "-j", "route", "get", ip], timeout=5)
+        dev = route_dev(out) if rc == 0 else ""
+        if dev and dev != own and dev in vpns:
+            rows.append(("fail", TX.VIA_OTHER_VPN.format(name=vpns[dev]), TX.VIA_OTHER_VPN_DETAIL.format(ip=ip, dev=dev),
+                         TX.VIA_OTHER_VPN_FIX.format(name=vpns[dev])))
+    return rows
+
+
+def _ep_key(ep: str) -> str:
+    return ep.strip().lower()
+
+
+def sibling_rows(p: dict, others: list[dict], up: set[str]) -> list[Row]:
+    """Another VPN in the list goes to the SAME server (usually another device's config – one config per
+    device, or both stall), or is on and carries the same network (only one of them gets the traffic)."""
+    rows: list[Row] = []
+    mine_ep = {_ep_key(e) for e in p.get("endpoints") or []}
+    mine_nets = []
+    for n in p.get("networks") or []:
+        try:
+            mine_nets.append(ipaddress.ip_network(n, strict=False))
+        except ValueError:
+            pass
+    for o in others:
+        if o.get("interface") == p.get("interface"):
+            continue
+        name = o.get("name") or o.get("interface")
+        if mine_ep & {_ep_key(e) for e in o.get("endpoints") or []}:
+            rows.append(("warn", TX.SAME_SERVER.format(name=name), "", TX.SAME_SERVER_FIX))
+        elif o.get("interface") in up and p.get("interface") in up:
+            shared = []
+            for n in o.get("networks") or []:
+                try:
+                    on = ipaddress.ip_network(n, strict=False)
+                except ValueError:
+                    continue
+                if on.prefixlen > 0 and any(on.version == m.version and on.overlaps(m) and m.prefixlen > 0 for m in mine_nets):
+                    shared.append(str(on))
+            if shared:
+                rows.append(("warn", TX.SAME_NETS.format(name=name, nets=", ".join(shared)), "", TX.SAME_NETS_FIX.format(name=name)))
+    return rows

@@ -67,3 +67,4 @@ Rules for anyone (person or AI) changing this tool: a "change here" block at the
 - 12.12.2026 – 0.8.1: sync uses its own orphan branch `mazewalker-sync` (user wants to use existing repos like his "arch"/dotfiles repo) – never commits to the user's branches.
 - 12.12.2026 – Portability is a goal (user: "other people's setups differ, especially Fedora"): no distro-specific commands in texts – always via `system.py`; CI on 5 distros. NetworkManager backend = 0.9.
 - 17.12.2026 – Home VPN: a registered device connects with bare `tailscale up` (its own saved settings win); login server + options only for the first registration. Field bug on the laptop.
+- 19.12.2026 – 0.8.3 (user: "do the 4 improvements"): show this device's public key, route through another VPN, same server/network warnings, networks refused as targets. Public key is local only (not synced).

@@ -58,8 +58,8 @@ SUGGEST_BTN = L("Use suggestions from the config", "Vorschläge aus der Konfigur
 SUGGEST_LABEL = L("Suggestions from the config: ", "Vorschläge aus der Konfiguration: ")
 NO_SUGGEST = L("No suggestions in the config (it names no DNS server). Leave empty if unsure – steps 1 and 2 work without targets.",
                "Keine Vorschläge in der Konfiguration (kein DNS-Server genannt). Leer lassen, wenn unsicher – Schritt 1 und 2 gehen ohne Ziele.")
-BAD_TARGETS = L("Can't use: {bad} – write Name=address or Name=address:port",
-                "Nicht verwendbar: {bad} – so schreiben: Name=Adresse oder Name=Adresse:Port")
+BAD_TARGETS = L("Can't use: {bad} – write Name=address or Name=address:port, with a device (192.168.9.1), not a network (192.168.9.0/24)",
+                "Nicht verwendbar: {bad} – so schreiben: Name=Adresse oder Name=Adresse:Port, mit einem Gerät (192.168.9.1), nicht einem Netz (192.168.9.0/24)")
 EDIT_TITLE = L("Targets for {name}", "Ziele für {name}")
 SAVE = L("Save", "Speichern")
 NO_ANSWER_FIX = L("This device's key isn't active on the server (UniFi: Apply Changes) or was replaced\n"
@@ -500,3 +500,22 @@ NOCONF_FIX = L("Enter = add this device's own .conf (one config per device – a
 REMOVED_ELSEWHERE = L("Removed on another device", "Auf einem anderen Gerät entfernt")
 REMOVED_ELSEWHERE_FIX = L("x = remove it here too · e = keep it (any change brings it back on all devices)",
                           "x = hier auch entfernen · e = behalten (jede Änderung bringt es auf allen Geräten zurück)")
+
+# ── 0.8.3 – checks from the field case 18.12.2026 ──
+PUBKEY_ROW = L("This device's public key: {key}", "Öffentlicher Schlüssel dieses Geräts: {key}")
+PUBKEY_DETAIL = L("the server must list exactly this key as an active client", "der Server muss genau diesen Schlüssel als aktiven Client führen")
+PUBKEY_FIX = L("compare it on the server (UniFi: VPN server → clients): missing or off → activate + Apply Changes; another key there → this is the wrong config",
+               "am Server vergleichen (UniFi: VPN-Server → Clients): fehlt oder aus → aktivieren + Apply Changes; dort ein anderer Schlüssel → falsche Konfiguration")
+PUBKEY_UNKNOWN = L("This device's public key: not known yet (VPN added before 0.8.3)", "Öffentlicher Schlüssel dieses Geräts: noch unbekannt (VPN vor 0.8.3 hinzugefügt)")
+PUBKEY_UNKNOWN_FIX = L("press e and Save once – then MazeWalker shows it here", "e drücken und einmal Speichern – dann zeigt MazeWalker ihn hier")
+VIA_OTHER_VPN = L("Your server is reached through the VPN {name}", "Dein Server wird über das VPN {name} erreicht")
+VIA_OTHER_VPN_DETAIL = L("{ip} → {dev}: this VPN's handshake goes into the other tunnel and arrives from inside – servers usually don't answer that",
+                         "{ip} → {dev}: der Handshake dieses VPNs geht in den anderen Tunnel und kommt von innen an – darauf antworten Server meist nicht")
+VIA_OTHER_VPN_FIX = L("switch {name} off first, then this one", "erst {name} ausschalten, dann dieses")
+SAME_SERVER = L("{name} goes to the same server", "{name} geht zum selben Server")
+SAME_SERVER_FIX = L("two configs for one server are usually two devices (laptop / phone) – use only this device's own config, the same key on two devices makes both stall",
+                    "zwei Konfigurationen für einen Server sind meist zwei Geräte (Laptop / Handy) – nur die eigene dieses Geräts nutzen, derselbe Schlüssel auf zwei Geräten lässt beide hängen")
+SAME_NETS = L("{name} is on and also carries {nets}", "{name} ist an und trägt auch {nets}")
+SAME_NETS_FIX = L("only one VPN gets that traffic – switch {name} off", "nur ein VPN bekommt diesen Verkehr – {name} ausschalten")
+TARGET_IS_NETWORK = L("{name}  {target}  is a network, not a device – it never answers", "{name}  {target}  ist ein Netz, kein Gerät – das antwortet nie")
+TARGET_IS_NETWORK_FIX = L("e → targets: a device, e.g. the router (often .1)", "e → Ziele: ein Gerät, z. B. der Router (oft .1)")

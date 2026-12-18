@@ -113,3 +113,10 @@
 - `home_up_args(home, BackendState)`: state in `TS_REGISTERED` (Stopped, Starting, Running, NeedsMachineAuth) → `[tailscale, up]` only; else login server + `up_flags` (first registration). Reason: `tailscale up` with any flags must repeat every non-default pref, else it refuses; bare `up` reuses the saved prefs (Tailscale docs). Field case 17.12.2026, laptop.
 - `ts_outcome(rc, out)` → ok / register (`/register/` or "To authenticate, visit") / denied / flags / failed. Failures open a text view with `FAILED (rc)`, never "done".
 - Not built: applying changed options to an already registered device (`tailscale set …`) – the edit screen says so.
+
+## 0.8.3 – cross-VPN checks (field case 18.12.2026, laptop)
+Case: laptop config DN-Geekbook "never answered" (client not active in UniFi); the phone's config DN-Handy (full tunnel) was on at the same time and carried the handshake; targets were networks. MazeWalker showed 4 generic causes. Now:
+- `wgconf.public_key(private_b64)` (X25519 via cryptography, RFC 7748 vector in tests) – `inspect` stores only the public half (`ConfInfo.public_key`); profiles get `public_key` on add / edit / import. Not in `sync.VPN_FIELDS` (device-specific, never synced). Shown as an info sub-row in `why_server`.
+- `diagnose.route_rows`: endpoint → IP (getent) → `ip -j route get` → `dev`; a dev that is another VPN (`other_vpns()`: list + `tailscale0`) → ✗ sub-row. Own interface / normal NIC → nothing.
+- `diagnose.sibling_rows`: same endpoint (case-insensitive) → warn; both up and overlapping networks (not /0) → warn.
+- `profiles.target_is_network`: `/` or IPv4 `….0` → refused by `parse_checks`; existing ones → `target_rows` ✗ "is a network". Trade-off: a real device at `….0` in a big network (/16) can't be a target – rare, documented.

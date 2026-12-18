@@ -1,5 +1,11 @@
 # Änderungen – MazeWalker
 
+## 0.8.3 – 19.12.2026 – schneller zur Ursache (Fall Laptop 18.12.)
+- **Öffentlicher Schlüssel dieses Geräts** steht unter „Server antwortet? NIE“ – am Server (UniFi: VPN-Server → Clients) vergleichen: fehlt/aus → aktivieren + Apply Changes; dort ein anderer → falsche Konfiguration. Ältere VPNs: einmal e → Speichern.
+- **Neue „Warum?“-Zeile:** „Dein Server wird über das VPN X erreicht“ – ein anderes VPN (voller Tunnel) trägt den Handshake mit, der Server antwortet dann nicht. Lösung: erst X ausschalten.
+- **Zwei VPNs zum selben Server** → Hinweis „meist zwei Geräte – nur die eigene Konfiguration nutzen“. Zwei eingeschaltete VPNs mit demselben Netz → Hinweis „nur eins bekommt den Verkehr“.
+- **Netze als Ziele** (`192.168.9.0/24`, `0.0.0.0/24`, `….0`) werden nicht mehr angenommen; schon eingetragene zeigen „ist ein Netz, kein Gerät“ statt „nicht erreichbar“.
+
 ## 0.8.2 – 17.12.2026 – Heim-VPN verbinden auf weiteren Geräten
 - **Fehler behoben (Laptop):** u brach ab mit „requires mentioning all non-default flags“, weil MazeWalker seine gespeicherten Optionen mitschickte und das Gerät schon andere hatte (z. B. `--accept-dns=false`). Jetzt: ein schon angemeldetes Gerät verbindet mit nacktem `tailscale up` – Tailscale nimmt seine eigenen gespeicherten Einstellungen. Anmeldeserver und Optionen gelten nur noch beim ersten Anmelden.
 - **Falsche Meldung behoben:** dieser Fehler wurde als „Dieses Gerät anmelden“ angezeigt (der Text enthielt einen Link). Jetzt: Fehler = Fehler, mit Erklärung; „anmelden“ nur bei einem echten Anmelde-Link.

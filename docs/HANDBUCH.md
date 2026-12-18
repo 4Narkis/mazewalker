@@ -26,6 +26,12 @@
 - Fehlt dir `resolvconf` (VPN mit DNS-Server), zeigt MazeWalker das vor dem Einschalten – mit dem passenden Befehl für dein System.
 - Wörter weg = kein Zugang mehr zum Tresor (deine Geräte behalten ihre Liste). Wörter ansehen: s → „Meine 24 Wörter zeigen“.
 
+## Server antwortet nie? (ab 0.8.3)
+- Unter Schritt 1 steht der **öffentliche Schlüssel dieses Geräts**. Am Server suchen: ist er da und aktiv? Nein → aktivieren + Apply Changes (UniFi). Dort ein anderer Schlüssel → du nutzt die falsche Konfiguration (z. B. die vom Handy).
+- „Dein Server wird über das VPN X erreicht“ → erst X ausschalten.
+- „X geht zum selben Server“ → meist die Konfiguration eines anderen Geräts. Pro Gerät eine eigene nutzen.
+- Ziele sind **Geräte** (Router: oft `…​.1`), keine Netze (`/24`, `….0`).
+
 ## Meldungen (ab 0.7)
 Solange MazeWalker offen ist, kommt eine Desktop-Meldung, wenn eine Verbindung **von selbst** ausfällt oder wieder geht. Was du selbst schaltest, meldet es nicht. Ausschalten: `MAZEWALKER_NOTIFY=0 mazewalker`.
 

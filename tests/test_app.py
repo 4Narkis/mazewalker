@@ -145,7 +145,8 @@ class T(unittest.TestCase):
                      mock.patch.object(vpn_top, "tcp", lambda h, port, timeout=0: False), mock.patch.object(vpn_top, "wg_bytes", lambda i: (0, 900)):
                     rows = vpn_top.MazeWalker.wg_steps(app, p)
                 subs = [r for r in rows if len(r) > 4]
-                self.assertEqual([r[0] for r in subs], ["ok", "fail", "fail"])        # router ok · internet fails · name doesn't resolve
+                self.assertEqual([r[0] for r in subs], ["ok", "fail", "fail", "info"])   # router ok · internet fails · name doesn't resolve · key
+                self.assertIn("public key: not known yet", subs[-1][1])                  # 0.8.3: profile from before
                 self.assertTrue(any("Address clash" in r[1] for r in rows))           # café range = VPN range
                 app.sel = "split1"; app._set_steps({"split1": rows})             # no pause: the real background check would overwrite it
                 out = str(app.query_one("#detail-body").render())
@@ -249,6 +250,13 @@ class T(unittest.TestCase):
         self.assertEqual(M.ts_outcome(0, ""), "ok")
         self.assertEqual(M.ts_outcome(1, "Access denied: prefs write access denied"), "denied")
         self.assertEqual(M.ts_outcome(1, "something else"), "failed")
+
+    def test_network_targets_shown(self):
+        """0.8.3: a target that is a network (entered before) gets its own clear ✗, not 'not reachable'."""
+        import mazewalker as M
+        app = M.MazeWalker.__new__(M.MazeWalker)
+        rows = app.target_rows({"checks": ["Router=192.168.9.0/24", "All=0.0.0.0/24", "R=192.168.9.1"]})
+        self.assertEqual(len(rows), 2); self.assertIn("is a network, not a device", rows[0][1])
 
     def test_knock_target(self):
         import mazewalker as vpn_top
