@@ -35,15 +35,11 @@ class Packaging(unittest.TestCase):
 
     def test_package_function(self):
         """Run PKGBUILD's package() like makepkg would (srcdir = a copy of the tracked files) and start the result."""
-        if not shutil.which("git") or not os.path.isdir(os.path.join(REPO, ".git")):
-            self.skipTest("needs a git checkout")
         tmp = tempfile.mkdtemp(); ver = version()
         src = os.path.join(tmp, "src", f"mazewalker-{ver}"); pkg = os.path.join(tmp, "pkg")
-        files = subprocess.run(["git", "-C", REPO, "ls-files", "-co", "--exclude-standard"], capture_output=True, text=True, check=True).stdout.split()
-        for f in files:
-            if os.path.isfile(os.path.join(REPO, f)):
-                os.makedirs(os.path.dirname(os.path.join(src, f)), exist_ok=True)
-                shutil.copy2(os.path.join(REPO, f), os.path.join(src, f))
+        # A plain copy, no git: CI containers refuse git in a folder owned by another user ("dubious ownership",
+        # CI 19.12.2026), and inside makepkg there is no .git at all.
+        shutil.copytree(REPO, src, ignore=shutil.ignore_patterns(".git", "__pycache__", "*.pyc", "*.patch", "*.orig"))
         bindir = os.path.join(tmp, "bin"); os.makedirs(bindir)
         shim(bindir, "python", sys.executable)                                      # PKGBUILD calls 'python' (Arch name)
         env = dict(os.environ, PATH=f"{bindir}:{os.environ['PATH']}")

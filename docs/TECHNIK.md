@@ -135,4 +135,6 @@ Case: laptop config DN-Geekbook "never answered" (client not active in UniFi); t
 
 **CI.** Job `aur-package` (archlinux container): `git archive` of the commit as the source tarball, `makepkg` as an unprivileged user (runs the tests), `namcap` (lint, not fatal), `pacman -U`, `mazewalker --version`.
 
+**First CI run (19.12.2026):** job aur-package green (makepkg + check() with Arch's python-textual 8.2.8-2: 83 tests OK, pacman -U, `MazeWalker 0.8.4`). namcap: E missing `hicolor-icon-theme`, W `python-rich` only implicit → both added to depends. Remaining namcap warnings are expected: own modules side by side ("uninstalled dependency"), sudo/iproute2/iputils used as commands ("may not be needed"). The distro jobs failed on `test_package_function` (git refused the checkout: dubious ownership) → test now copies the tree without git.
+
 **Tested here:** `package()` run for real into a temp folder (files, launcher, the installed copy prints its version), `install.sh --system` (no venv / command / launcher created). **Not tested here:** makepkg/pacman itself (no Arch in this workspace) – that's the CI job's first run, then the user's first publish.

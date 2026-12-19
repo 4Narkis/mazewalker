@@ -6,6 +6,7 @@
 - `install.sh --system` für Pakete; der bisherige Weg (`git clone` + `install.sh`) bleibt für alle anderen Distributionen.
 - Für Entwickler: `tools/release.sh` (Versions-Tag, verweigert ohne Changelog/Tests/Push), `tools/aur-publish.sh` (baut + testet das Paket auf Arch, lädt es hoch). CI baut das Paket bei jedem Push in einem Arch-Container mit `makepkg` und startet es.
 - Test-Runner prüft jetzt die Syntax **aller** Shell-Skripte (vorher nur das erste).
+- Nach dem ersten CI-Lauf: Paket hängt jetzt auch von `python-rich` und `hicolor-icon-theme` ab (Hinweise von namcap); Paket-Test braucht kein git mehr (lief in den Distro-Containern nicht).
 
 ## 0.8.3 – 19.12.2026 – schneller zur Ursache (Fall Laptop 18.12.)
 - **Öffentlicher Schlüssel dieses Geräts** steht unter „Server antwortet? NIE“ – am Server (UniFi: VPN-Server → Clients) vergleichen: fehlt/aus → aktivieren + Apply Changes; dort ein anderer → falsche Konfiguration. Ältere VPNs: einmal e → Speichern.

@@ -10,7 +10,9 @@ pkgdesc="Terminal VPN dashboard (WireGuard + Tailscale/Headscale) that shows ste
 arch=('any')
 url="https://github.com/4Narkis/mazewalker"
 license=('AGPL-3.0-only')
-depends=('python' 'python-textual' 'python-cryptography' 'sudo' 'iproute2' 'iputils')
+# rich: imported directly (not only through textual). hicolor-icon-theme: owns the icon folder (namcap error, CI 19.12.).
+# sudo / iproute2 / iputils: called as commands (sudo, ip, ping) – namcap can't see that and calls them "may not be needed".
+depends=('python' 'python-textual' 'python-rich' 'python-cryptography' 'hicolor-icon-theme' 'sudo' 'iproute2' 'iputils')
 optdepends=('wireguard-tools: WireGuard VPNs'
             'tailscale: home VPN (Tailscale or your own Headscale)'
             'git: sync between your devices'
