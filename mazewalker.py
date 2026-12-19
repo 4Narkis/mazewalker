@@ -33,7 +33,7 @@ import diagnose, history, notify, profiles, sync, sync_git, system, vault, wgcon
 from texts import T, L                                    # noqa: E402
 import texts as TX                                        # noqa: E402
 
-VERSION = "0.8.3"
+VERSION = "0.8.4"
 
 # ╔══════════════════════════════════════════════════════════════════╗
 # ║  CHANGE HERE – nothing else in this file  (env variable wins)    ║
@@ -846,7 +846,7 @@ class MazeWalker(App):
             return rows
         hs = wg_handshake_age(i); self.wg_hs[i] = hs
         if hs is None:
-            add("info", L("Server answers?  can't see", "Server antwortet?  nicht sichtbar"), "", L("run install.sh again (adds the permission)", "install.sh nochmal ausführen (fügt die Berechtigung hinzu)"))
+            add("info", L("Server answers?  can't see", "Server antwortet?  nicht sichtbar"), "", L("run: mazewalker --setup (adds the permission)", "ausführen: mazewalker --setup (fügt die Berechtigung hinzu)"))
         elif hs == -1:
             add("fail", L("Server answers?  NEVER", "Server antwortet?  NIE"), L("this device sends, nothing comes back", "dieses Gerät sendet, nichts kommt zurück"), TX.NO_ANSWER_FIX)
             why(self.why_server(p, pr, full_on=bool(p.get("full_tunnel"))))
@@ -1551,5 +1551,22 @@ class MazeWalker(App):
     async def action_help(self):
         await self.push_screen_wait(TextView(TX.HELP_TITLE.format(v=VERSION), Text.from_markup(TX.HELP.format(s=SAFETY_WAIT_S))))
 
+def cli(argv: list[str]) -> int | None:
+    """Command line besides the window. None = start the window.
+    --version  print the version (packages and CI use it)
+    --setup    the per-user part: sudo rule per VPN in your list, Tailscale without sudo. In a system
+               package (/usr/…) that is install.sh --system (no private Python, no launcher – the package has them)."""
+    if "--version" in argv:
+        print(f"MazeWalker {VERSION}"); return 0
+    if "--setup" in argv:
+        here = os.path.dirname(os.path.realpath(__file__))
+        mode = ["--system"] if here.startswith("/usr/") else []
+        return subprocess.call(["bash", os.path.join(here, "install.sh"), *mode])
+    return None
+
 if __name__ == "__main__":
-    MazeWalker().run()
+    rc = cli(sys.argv[1:])
+    if rc is None:
+        MazeWalker().run()
+    else:
+        sys.exit(rc)

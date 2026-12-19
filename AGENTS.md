@@ -25,6 +25,8 @@ Rules for anyone (person or AI) changing this tool: a "change here" block at the
 | `sync.py` | 24 words, keys, encrypted vault, merge per item, apply, `sync.json`, one round over any way |
 | `sync_git.py` | the Git sync way (cache clone, fetch, push, error mapping) |
 | `system.py` | facts about this Linux: real tool paths, package manager, install hints (no guessing of package names) |
+| `packaging/aur/` | AUR `PKGBUILD` + `mazewalker.install`; `packaging/mazewalker.desktop` = system launcher. `pkgver` = `VERSION` (tested) |
+| `tools/release.sh` · `tools/aur-publish.sh` | version tag (refuses without changelog/tests/push) · build + test + publish to the AUR (Arch) |
 | `history.py` | drop history `~/.config/mazewalker/history.json` (open/close problem periods) |
 | `vault.py` | export/import file: pack/unpack (Argon2id + ChaCha20-Poly1305), import plan |
 | `root_edit.sh` | replace an existing config, old one kept as `.bak-<time>` |
@@ -68,3 +70,4 @@ Rules for anyone (person or AI) changing this tool: a "change here" block at the
 - 12.12.2026 – Portability is a goal (user: "other people's setups differ, especially Fedora"): no distro-specific commands in texts – always via `system.py`; CI on 5 distros. NetworkManager backend = 0.9.
 - 17.12.2026 – Home VPN: a registered device connects with bare `tailscale up` (its own saved settings win); login server + options only for the first registration. Field bug on the laptop.
 - 19.12.2026 – 0.8.3 (user: "do the 4 improvements"): show this device's public key, route through another VPN, same server/network warnings, networks refused as targets. Public key is local only (not synced).
+- 19.12.2026 – AUR package (user picked it over sync/NetworkManager): `yay -S mazewalker`, Arch's own python-textual/python-cryptography (no pip in the package), per-user part via `mazewalker --setup`. git clone + install.sh stays for other distros. Releases = tags `vX.Y.Z` via tools/release.sh only.

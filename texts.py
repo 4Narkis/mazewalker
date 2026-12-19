@@ -181,7 +181,8 @@ T.update({
     "VAULT_NOT_OURS": L("This is not a MazeWalker export file (or it was changed).", "Das ist keine MazeWalker-Exportdatei (oder sie wurde verändert)."),
     "VAULT_NEWER": L("This file comes from a newer MazeWalker – update first.", "Diese Datei stammt von einem neueren MazeWalker – erst aktualisieren."),
     "VAULT_PASSWORD": L("Wrong password, or the file was changed.", "Falsches Passwort, oder die Datei wurde verändert."),
-    "VAULT_NO_LIB": L("Encryption needs the 'cryptography' package – run install.sh again.", "Verschlüsselung braucht das Paket 'cryptography' – install.sh nochmal ausführen."),
+    "VAULT_NO_LIB": L("Encryption needs the 'cryptography' package – run: mazewalker --setup (package install: install python-cryptography).",
+                      "Verschlüsselung braucht das Paket 'cryptography' – ausführen: mazewalker --setup (Paket-Installation: python-cryptography installieren)."),
     "VAULT_WRITE": L("Can't write the file there.", "Datei kann dort nicht geschrieben werden."),
 })
 

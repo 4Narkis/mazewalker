@@ -8,8 +8,10 @@ export MAZEWALKER_SYNC="$(mktemp -d)/sync.json"   # tests never see (or sync) yo
 export MAZEWALKER_SYNC_CACHE="$(dirname "$MAZEWALKER_SYNC")/sync-git"
 PY=python3; [ -x ~/.local/share/mazewalker/venv/bin/python ] && PY=~/.local/share/mazewalker/venv/bin/python
 [ -n "${MAZEWALKER_TEST_PY:-}" ] && PY="$MAZEWALKER_TEST_PY"
-"$PY" -m unittest -v test_wgconf test_profiles test_vault test_diagnose test_history test_notify test_texts test_sync test_sync_git test_system test_cross test_app
-bash -n ../install.sh ../root_add.sh ../root_edit.sh && echo "shell syntax OK"
+"$PY" -m unittest -v test_wgconf test_profiles test_vault test_diagnose test_history test_notify test_texts test_sync test_sync_git test_system test_cross test_packaging test_app
+for f in ../install.sh ../root_add.sh ../root_edit.sh ../tools/release.sh ../tools/aur-publish.sh ../packaging/aur/PKGBUILD; do
+  bash -n "$f" || { echo "shell syntax WRONG: $f"; exit 1; }      # one file per call – 'bash -n a b' only checks a
+done; echo "shell syntax OK"
 # launcher entry: written into a throw-away HOME, must name the command and open a terminal
 t="$(mktemp -d)"; HOME="$t" XDG_DATA_HOME="" bash ../install.sh --desktop >/dev/null
 grep -q '^Exec="'"$t"'/.local/bin/mazewalker"$' "$t/.local/share/applications/mazewalker.desktop" \

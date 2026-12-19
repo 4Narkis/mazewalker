@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=MazeWalker
+GenericName=VPN dashboard
+Comment=VPN status and diagnosis – shows where the tunnel breaks
+Exec=mazewalker
+Icon=mazewalker
+Terminal=true
+Categories=Network;
+Keywords=vpn;wireguard;tailscale;headscale;network;

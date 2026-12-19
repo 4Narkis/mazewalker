@@ -1,0 +1,47 @@
+# Maintainer: 4Narkis
+# MazeWalker – AUR package. Template in the MazeWalker repo (packaging/aur/); tools/aur-publish.sh copies it
+# to the AUR repo, fills sha256sums (updpkgsums) and writes .SRCINFO. pkgver must equal VERSION in mazewalker.py
+# (tests/test_packaging.py checks that). Python libraries come from Arch (python-textual, python-cryptography) –
+# no pip, no private venv in the package.
+pkgname=mazewalker
+pkgver=0.8.4
+pkgrel=1
+pkgdesc="Terminal VPN dashboard (WireGuard + Tailscale/Headscale) that shows step by step where a connection breaks"
+arch=('any')
+url="https://github.com/4Narkis/mazewalker"
+license=('AGPL-3.0-only')
+depends=('python' 'python-textual' 'python-cryptography' 'sudo' 'iproute2' 'iputils')
+optdepends=('wireguard-tools: WireGuard VPNs'
+            'tailscale: home VPN (Tailscale or your own Headscale)'
+            'git: sync between your devices'
+            'libnotify: desktop message when a connection breaks'
+            'systemd-resolvconf: WireGuard configs with a DNS= line')
+checkdepends=('git')
+install=mazewalker.install
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+check() {
+  cd "$pkgname-$pkgver"
+  # Fakes only: no root, no network, no real VPN. Runs against Arch's own Textual/cryptography.
+  MAZEWALKER_TEST_PY=/usr/bin/python bash tests/run.sh
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  local share="$pkgdir/usr/share/$pkgname"
+  install -Dm644 -t "$share" ./*.py
+  install -Dm755 -t "$share" install.sh root_add.sh root_edit.sh
+  install -Dm644 -t "$share/assets" assets/icon.svg assets/bip39-english.txt assets/bip39-english.LICENSE
+  python -m compileall -q -d "/usr/share/$pkgname" "$share"
+
+  install -Dm755 /dev/stdin "$pkgdir/usr/bin/$pkgname" <<'W'
+#!/bin/sh
+exec /usr/bin/python3 /usr/share/mazewalker/mazewalker.py "$@"
+W
+  install -Dm644 packaging/mazewalker.desktop "$pkgdir/usr/share/applications/$pkgname.desktop"
+  install -Dm644 assets/icon.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/$pkgname.svg"
+  install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname" README.md ROADMAP.md docs/HANDBUCH.md docs/AENDERUNGEN.md
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 assets/bip39-english.LICENSE "$pkgdir/usr/share/licenses/$pkgname/bip39-english.LICENSE"
+}

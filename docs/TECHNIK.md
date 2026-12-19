@@ -120,3 +120,19 @@ Case: laptop config DN-Geekbook "never answered" (client not active in UniFi); t
 - `diagnose.route_rows`: endpoint → IP (getent) → `ip -j route get` → `dev`; a dev that is another VPN (`other_vpns()`: list + `tailscale0`) → ✗ sub-row. Own interface / normal NIC → nothing.
 - `diagnose.sibling_rows`: same endpoint (case-insensitive) → warn; both up and overlapping networks (not /0) → warn.
 - `profiles.target_is_network`: `/` or IPv4 `….0` → refused by `parse_checks`; existing ones → `target_rows` ✗ "is a network". Trade-off: a real device at `….0` in a big network (/16) can't be a target – rare, documented.
+
+## 0.8.4 – AUR package + releases
+**Files.** `packaging/aur/PKGBUILD` (+ `mazewalker.install` = message after install), `packaging/mazewalker.desktop` (system launcher: `Exec=mazewalker`, `Icon=mazewalker`), `tools/release.sh`, `tools/aur-publish.sh`.
+
+**Package layout.** `/usr/share/mazewalker/` (all `*.py`, `install.sh`, `root_add.sh`, `root_edit.sh`, `assets/` icon + word list), byte-compiled; `/usr/bin/mazewalker` = `exec python3 /usr/share/mazewalker/mazewalker.py`; launcher + hicolor icon; docs; licenses (AGPL + BIP39 MIT). Depends: python, python-textual, python-cryptography, sudo, iproute2, iputils. Optional: wireguard-tools, tailscale, git, libnotify, systemd-resolvconf. `check()` runs `tests/run.sh` against Arch's libraries (Arch extra had python-textual 8.2.8 on 19.12.2026 = our pinned version).
+
+**Per-user part.** A package can't write per-user sudo rules. `mazewalker --setup` → `install.sh --system` (detected by the program living under `/usr/`): no venv, no `~/.local` command/launcher, warns if an old `~/.local/bin/mazewalker` would shadow the package; then migration, Tailscale operator, sudo rule per VPN, library check. New VPNs added with `a` get their rule from `root_add.sh` as before.
+
+**How to release (developers).**
+1. Bump `VERSION` (mazewalker.py) and `pkgver` (packaging/aur/PKGBUILD) – `tests/test_packaging.py` fails if they differ. Changelog entry `## X.Y.Z – …`.
+2. Commit + push. 3. `bash tools/release.sh` (PC) → refuses on dirty tree / not pushed / no changelog / tests failing / tag exists; else tags `vX.Y.Z` and pushes the tag.
+4. `bash tools/aur-publish.sh` (Arch) → copies PKGBUILD into `~/.cache/mazewalker-aur`, `updpkgsums`, `makepkg -f --syncdeps --cleanbuild` (build + tests), `.SRCINFO`, commit, push after "y". First time: AUR account + SSH key; the first push creates the package. Packaging-only fix of the same version: raise `pkgrel`.
+
+**CI.** Job `aur-package` (archlinux container): `git archive` of the commit as the source tarball, `makepkg` as an unprivileged user (runs the tests), `namcap` (lint, not fatal), `pacman -U`, `mazewalker --version`.
+
+**Tested here:** `package()` run for real into a temp folder (files, launcher, the installed copy prints its version), `install.sh --system` (no venv / command / launcher created). **Not tested here:** makepkg/pacman itself (no Arch in this workspace) – that's the CI job's first run, then the user's first publish.

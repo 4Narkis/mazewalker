@@ -4,6 +4,8 @@
 #   bash install.sh --import FILE        also import a NOT encrypted export file (VPN list + home settings, no keys)
 #   bash install.sh --check              exit 0 if installed, pointing at this folder, all sudo rules in place
 #   bash install.sh --desktop            only (re)write the app-launcher entry (Walker, GNOME, KDE …)
+#   bash install.sh --system             per-user part only, for a system package (AUR): system Python, no venv,
+#                                        no ~/.local command/launcher (the package has them). Same as: mazewalker --setup
 # Python + Textual + cryptography go into ~/.local/share/mazewalker/venv (system Python untouched); command: ~/.local/bin/mazewalker.
 # The program files stay in this folder (linked), so 'git pull' updates them.
 # Asks your password for: tailscale operator (once), one exact sudo rule per WireGuard VPN in your list.
@@ -22,6 +24,7 @@ DESKTOP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 # ════════════════════════════════════════════════════════════════════
 
 PY="$VENV/bin/python"
+system=0; [ "${1:-}" = "--system" ] && { system=1; PY="$(command -v python3)"; shift; }   # package install: its Python + libraries
 PROFILES="${MAZEWALKER_PROFILES:-$HOME/.config/mazewalker/profiles.json}"
 wg_allowed() { local o; o=$(sudo -k -n wg show "$1" latest-handshakes 2>&1) && return 0; grep -qE "Unable to access interface|No such device" <<<"$o"; }
 list_ifaces() { [ -f "$PROFILES" ] && python3 -I -c "import json,sys; [print(p['interface']) for p in json.load(open(sys.argv[1])).get('profiles',[])]" "$PROFILES" || true; }
@@ -57,19 +60,28 @@ case "${1:-}" in
   *) echo "unknown option: $1  (see the top of install.sh)"; exit 1 ;;
 esac
 
-echo "== Python environment + Textual $TEXTUAL_VERSION + cryptography $CRYPTOGRAPHY_VERSION"
-[ -x "$PY" ] || python3 -m venv "$VENV"
-"$VENV/bin/pip" install -q --upgrade "textual==$TEXTUAL_VERSION" "cryptography==$CRYPTOGRAPHY_VERSION"
+if [ "$system" = 1 ]; then
+  echo "== system package: Python + libraries come from the package manager"
+  for old in ~/.local/bin/mazewalker ~/.local/share/applications/mazewalker.desktop; do
+    [ -e "$old" ] && echo "   note: an older own install is still there and wins over the package: $old (remove it)"
+  done
+else
+  echo "== Python environment + Textual $TEXTUAL_VERSION + cryptography $CRYPTOGRAPHY_VERSION"
+  [ -x "$PY" ] || python3 -m venv "$VENV"
+  "$VENV/bin/pip" install -q --upgrade "textual==$TEXTUAL_VERSION" "cryptography==$CRYPTOGRAPHY_VERSION"
+fi
 "$PY" -I -c "import sys; sys.path.insert(0, sys.argv[1]); import profiles; print('== copied your old vpn-top list') if profiles.migrate_old() else None" "$here"
-echo "== command ~/.local/bin/mazewalker"
-mkdir -p ~/.local/bin
-cat > ~/.local/bin/mazewalker <<W
+if [ "$system" = 0 ]; then
+  echo "== command ~/.local/bin/mazewalker"
+  mkdir -p ~/.local/bin
+  cat > ~/.local/bin/mazewalker <<W
 #!/usr/bin/env bash
 # MazeWalker – VPN dashboard + diagnosis (source: $here)
 exec "$PY" "$here/mazewalker.py" "\$@"
 W
-chmod 755 ~/.local/bin/mazewalker
-write_desktop
+  chmod 755 ~/.local/bin/mazewalker
+  write_desktop
+fi
 
 if [ -n "$import_file" ]; then
   echo "== import $import_file (adds what's new, never overwrites)"

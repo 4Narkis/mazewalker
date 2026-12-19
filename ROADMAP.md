@@ -24,7 +24,7 @@ When a step fails, MazeWalker checks *why*:
 - ✅ All texts in English and German (0.7.0)
 - ✅ Notification when a VPN drops or works again – while MazeWalker is open (0.7.0)
 - OpenVPN import
-- Arch (AUR) package
+- ✅ Arch (AUR) package – `yay -S mazewalker` (0.8.4)
 
 ## 0.8 – Sync between your devices
 Type a word code on the new device – your list, settings and targets appear. Encrypted on the device; storage only ever sees scrambled data. Pick any way, or several:

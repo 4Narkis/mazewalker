@@ -1,6 +1,8 @@
 # MazeWalker – Handbuch
 
 ## Starten
+**Installieren auf Arch/Omarchy:** `yay -S mazewalker`, danach einmal `mazewalker --setup`. Updates kommen mit dem normalen System-Update.
+
 `mazewalker` tippen, oder im App-Starter (Walker: Super + Leertaste) „MazeWalker“ suchen. Fehlt der Eintrag: `bash install.sh --desktop` im MazeWalker-Ordner.
 
 ## Aufbau

@@ -32,6 +32,17 @@ Tested in CI on Arch, Fedora, Debian, Ubuntu and openSUSE. Needs: Linux with sys
 
 Third-party: the sync word list is the BIP39 English list (`assets/bip39-english.txt`, MIT – see `assets/bip39-english.LICENSE`).
 
+**Arch / Omarchy / Manjaro (AUR):**
+
+```bash
+yay -S mazewalker          # or paru -S mazewalker
+mazewalker --setup         # once per user: on/off without a password for the VPNs in your list
+```
+
+Updates come with your normal system update. The package uses Arch's own `python-textual` and `python-cryptography`.
+
+**Any other distro (Fedora, Debian, Ubuntu, openSUSE …):**
+
 ```bash
 git clone https://github.com/4Narkis/mazewalker.git ~/mazewalker
 cd ~/mazewalker && bash tests/run.sh && bash install.sh

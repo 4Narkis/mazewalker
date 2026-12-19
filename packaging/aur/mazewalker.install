@@ -1,0 +1,12 @@
+# Shown by pacman after install/upgrade. The per-user part can't be done by a package (it's per user + needs your password).
+post_install() {
+  echo "MazeWalker: start with 'mazewalker' or 'MazeWalker' in your app launcher."
+  echo "  Once per user, for VPNs already in your list (on/off without a password, Tailscale without sudo):"
+  echo "      mazewalker --setup"
+  echo "  Installed with install.sh before? Remove the old command so the package is used:"
+  echo "      rm -f ~/.local/bin/mazewalker ~/.local/share/applications/mazewalker.desktop"
+  echo "  Your VPN list, settings and sync stay in ~/.config/mazewalker."
+}
+post_upgrade() {
+  :
+}
